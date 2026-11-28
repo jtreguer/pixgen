@@ -1,0 +1,418 @@
+# pixgen: technical document
+
+How pixgen is built. Read `design.md` first for what it does and why. Model
+choices and measurements live in `models.md`. Much of the lower layer comes
+from limgen (`~/Work/dev/limgen`, `docs/technical.md` there); where this
+document says "as in limgen", limgen's document is the reference.
+
+Status: written at step 0, corrected by P0's measurements (sections 4 and
+6). P1 built the finish (section 5) and its two commands (section 9).
+
+## 1. Stack
+
+- C++17, Qt 6.8 or newer (Core, Gui, Qml, Quick, QuickControls2, Network,
+  Concurrent), qmake6 and make. Material style.
+- No Python at runtime. The optional extras of P8 bring their own.
+- Engine: stable-diffusion.cpp's `sd-cli`, the release limgen pins
+  (`master-1106-532d2c1`, 15 November 2026), from limgen's engine packages,
+  run through `QProcess`.
+- Tests: Qt Test, run offscreen; shell tests for `bench/`.
+- Target: Omarchy on Arch Linux, Wayland, Hyprland. NVIDIA first (the
+  reference card), AMD and Intel through Vulkan.
+
+## 2. Layout
+
+```text
+pixgen.pro
+bin/build  bin/test  bin/install  bin/fake-sd-cli      as in limgen
+src/main.cpp            app setup; `pixgen open` starts the window
+src/cli.{h,cpp}         every headless command (section 9)
+src/backend.{h,cpp}     window state for QML
+src/pixel/grid.{h,cpp}      fixed-factor reduction, grid detection (pure)
+src/pixel/key.{h,cpp}       background keying and alpha threshold (pure)
+src/pixel/oklab.{h,cpp}     sRGB <-> OKLab, distances (pure)
+src/pixel/palette.{h,cpp}   palette files, nearest colour, k-means extraction, dithering (pure)
+src/pixel/temporal.{h,cpp}  temporal hold, flicker measure (pure)
+src/pixel/cycle.{h,cpp}     motion period and frame picking (pure)
+src/pixel/sheet.{h,cpp}     packing, slicing, atlas JSON (pure)
+src/finish.{h,cpp}      a finish recipe applied to raw images, built from the pixel modules
+src/prompt.{h,cpp}      prompt building: description, sprite words, key colour, LoRA tags (pure)
+src/catalogue.{h,cpp}   models and LoRAs with licences, from src/models.json   (from limgen, extended)
+src/modelstore.{h,cpp}  downloads, checksums, shared files from limgen         (from limgen, extended)
+src/hardware.{h,cpp}    GPU, backend, video memory, system RAM                 (from limgen, extended)
+src/engine.h            Engine, its request and its errors                     (from limgen, extended)
+src/sdcppengine.{h,cpp} Engine over sd-cli                                     (from limgen, extended)
+src/progress.{h,cpp}    sd-cli output to progress events (pure)                (from limgen, extended)
+src/library.{h,cpp}     raw images, sprites, sheets, cycles, characters        (from limgen, reworked)
+src/character.{h,cpp}   a character: reference, palette, description
+src/job.{h,cpp}         one generation from the checks to the library, shared by window and CLI
+src/config.{h,cpp}  src/timings.{h,cpp}  src/theme.{h,cpp}  src/translator.{h,cpp}   (from limgen)
+src/*.qml               the window
+src/models.json         the catalogue, compiled in
+src/templates/          pose templates drawn for pixgen (CC0)
+src/i18n/<code>.json
+tests/pixgen_tests.{pro,cpp}  tests/bench-tools.sh  tests/data/
+bench/                  P0 spike: file list, fetch, run, test sprites
+```
+
+`src/pixel/` is the one subfolder, because the finish is the largest and
+most tested part. No CMake, no generated files or model weights committed.
+
+## 3. Components
+
+### Taken from limgen
+
+Copied with their tests, then changed where this section says. limgen's
+`docs/technical.md` section 3 describes the originals.
+
+- **Engine, SdCppEngine, progress parser.** The request grows (section 4);
+  `arguments()` stays the one place options are built, checked against the
+  pinned `--help` text in `tests/data/sd-cli-help.txt`. The progress parser
+  learns video runs: the high-noise and low-noise sampling stages, then the
+  VAE decode of all frames.
+- **Catalogue.** New roles `t5xxl` and `high-noise-diffusion-model`; a LoRA
+  entry kind (file, base model id, licence class, default strength, trigger
+  words, and for Wan which expert it goes to); a `minFreeRamMiB` next to
+  `minFreeMiB` for each level; a `shared` mark on files limgen also lists.
+- **ModelStore.** Before downloading a `shared` file, look in limgen's
+  model folder (`LIMGEN_MODELS` or `$XDG_DATA_HOME/limgen/models`) and use
+  the file there when size and checksum match. pixgen never writes into
+  limgen's folder. A LoRA whose catalogue entry says `rename: flux2` is
+  rewritten after its checksum is verified, as `bench/rename-lora` does
+  (tensor names only, bytes unchanged), into a second file whose checksum
+  the catalogue also records; the downloaded original is kept for the
+  licence notice. Limbicnation's LoRA needs this (P0).
+- **Hardware.** Adds total and available system RAM (`/proc/meminfo`
+  `MemAvailable`), since Wan's weights stream from RAM.
+- **Library.** Reworked for pixgen's kinds of entry (section 8): raw image,
+  sprite, sheet, clip, cycle, character. Same rules: entries written beside
+  their target and renamed into place, never modified afterwards.
+- **Config, Timings, Theme, Translator.** As in limgen, with pixgen's
+  settings and paths.
+
+### New
+
+- **Pixel modules** (section 5): pure functions on `QImage` and colour
+  lists, no I/O.
+- **Finish.** A recipe (key colour and tolerance, factor, reduction method,
+  palette, dither, alpha threshold) applied to one raw image, or to a list
+  of frames with the temporal hold. Stored with every sprite so it can be
+  applied again.
+- **Prompt.** Builds the model prompt from the description, the sprite words
+  the LoRA expects, the key colour ("on a flat solid magenta background"),
+  the view ("side view", "facing left") and the LoRA tags
+  (`<lora:NAME:STRENGTH>`, `<lora:|high_noise|NAME:STRENGTH>` for Wan's
+  high-noise expert).
+- **Character.** Reference raw image and sprite, locked palette,
+  description. Every pose, sheet and cycle points to its character.
+- **Job.** Like limgen's `Batch`: checks (engine, files, video memory, RAM),
+  the engine run, the finish, the library, for every kind of generation.
+
+## 4. Engine
+
+### Text to image (a sprite)
+
+As limgen's batch, plus `--lora-model-dir <models>/loras` and LoRA tags in
+the prompt. Raw images are 512x512, the size the pixel LoRAs were trained
+at; the LoRA decides the block size and so the sprite size it suits (about
+64 px for adirik, 100 to 128 px for Limbicnation; `models.md` section 5).
+Smaller sprites are reduced further by the finish. With quantised weights
+the pinned release applies LoRAs at run time (`--lora-apply-mode auto`
+chooses `at_runtime`): about 10% slower and 0.4 GB more video memory on
+distilled klein in P0.
+
+After every run SdCppEngine reads `(N / M) LoRA tensors have been applied`
+and fails the job when N is less than M, since a partly applied LoRA gives
+wrong pictures without any other error (`tests/data/sd-cli-klein-lora-partial.log`).
+
+### Reference edit (poses, directions, sheets from a character)
+
+Adds `-r <character raw image>` and, for a pose, `-r <pose template>`, with
+`--increase-ref-index` so the model can tell them apart ("the character in
+image 1 in the pose of image 2"). The pinned release passes klein's
+references to the DiT as VAE latents (preset `flux2`). P0 checks how many
+references klein tolerates and whether references larger than the output
+help.
+
+### Video (a clip)
+
+```
+sd-cli -M vid_gen
+  --diffusion-model <LowNoise.gguf> --high-noise-diffusion-model <HighNoise.gguf>
+  --vae wan_2.1_vae.safetensors --t5xxl <umt5-xxl.gguf>
+  --lora-model-dir <models>/loras
+  -p "<prompt><lora:lightx2v-i2v-4step-low:1><lora:|high_noise|lightx2v-i2v-4step-high:1>"
+  -i <start.png> [--end-img <end.png>]
+  -W 384 -H 384 --video-frames 33
+  --steps 4 --cfg-scale 1 --sampling-method euler
+  --high-noise-steps 4 --high-noise-cfg-scale 1 --high-noise-sampling-method euler
+  --flow-shift 3.0 --vae-tiling --temporal-tiling
+  -o <clip>/f_%03d.png
+```
+
+These are the settings P0 settled (`models.md` section 5): about 90 s per
+clip with the weights in the page cache, 130 s cold.
+
+- `--vae-tiling --temporal-tiling` are always passed: without them the Wan
+  VAE asks for 9.2 GB to encode 33 frames at 384x384 and the run fails in
+  under two seconds (`tests/data/sd-cli-wan-vae-oom-no-tiling.log`).
+- No `--offload-to-cpu`: the engine's own placement ran every clip within
+  7.6 GB of video memory.
+- The pinned release prints `(N / M) LoRA tensors have been applied` only
+  for low-noise LoRAs; a high-noise LoRA is checked through its
+  `init from ... prefix = 'lora.model.high_noise_'` line.
+
+- The start image is the sprite on the key colour, enlarged by a whole
+  factor with nearest neighbour to about 384 px a side, padded to a multiple
+  of 16.
+- For a loop the start image is also the end image; for a walk it is a
+  mid-stride frame (from the walk sheet) so the model has to take a step.
+- Frame counts are 33, 49 or 81 (Wan's temporal compression works in fours
+  plus one).
+- An idle or attack loop from a standing pose barely moves with start =
+  end (P0's slime); P5 tries other start and end frames.
+- Memory placement: the pinned release's auto-fit places weights on the
+  GPU, then RAM, then disk. An explicit `--params-backend` turns auto-fit
+  off; P0 needed none.
+
+### Progress, cancel, errors
+
+As in limgen: progress lines parsed from stderr, SIGTERM then SIGKILL after
+a grace period, errors classified from exit status and output (the pinned
+release can log an error and exit 0). A video run adds a RAM check before it
+starts and a clear refusal when `MemAvailable` is below the level's
+`minFreeRamMiB`.
+
+## 5. The finish
+
+Built in P1 (`src/pixel/`, `src/finish.cpp`). Every step is a pure
+function with its own tests on made-up images. All colour comparisons are
+in OKLab, where a distance of 0.02 is about the smallest difference people
+see between flat patches.
+
+1. **Key** (`key.cpp`). The key colour is the median of the border pixels
+   (or the colour given). A pixel is background when its hue is within a
+   tolerance of the key's and it has at least a third of the key's chroma
+   (so dark outlines and greys never are), or when it is within 0.06 of the
+   key. The hue tolerance comes from the border itself: its 90th-percentile
+   hue spread plus 10 degrees, between 20 and 50, so drift toward crimson
+   and soft shadows of the key hue are taken in. A key with too little
+   chroma for hue to mean anything (grey, white) uses a colour distance
+   instead. Only background connected to the border is removed by hue;
+   enclosed areas are removed when within 0.08 of the key and at least 16
+   pixels, so pink clothing and small details survive a magenta key. Last,
+   two passes peel anti-aliased edge pixels: a sprite pixel next to the
+   background whose colour lies (within 12 levels) on the straight line in
+   sRGB between the key and a sprite neighbour, at least a third of the way
+   to the key. The test is in sRGB because soft edges are mixes made there,
+   by the model's decoder and by resampling; in OKLab the blend is off the
+   line. An image with its own transparency is not keyed: alpha of at
+   least one half is sprite.
+2. **Cell size** (`grid.cpp`). Given (`--cell`), from the size asked for
+   (`--size`, cell = image size / sprite size), or detected:
+   - First, whether there is a grid at all: 2x2 cells, at the best of their
+     four phases, keep at least 80% of the sprite's colour variance in an
+     enlarged image (91 to 97% for P0's model output) and much less in art
+     already at one pixel per cell (64 to 69% for pixgen's own finished
+     sprites). Below 80%, the cell size is 1.
+   - Then the autocorrelation of each row's and column's edge signal (the
+     OKLab distance between neighbours, where either is sprite), averaged
+     over all lines. Model output is pixel art only locally: blocks are even
+     within a patch, but their phase drifts across the image, so edges summed
+     down whole columns cancel out, and P1's first detection, which did
+     that, found no period on any real image. The per-line autocorrelation
+     does not depend on phase. The cell size is the first peak after lag 1
+     that rises above the dip before it and reaches 60% of the highest peak
+     (smaller bumps are noise, later peaks are multiples), refined between
+     whole lags by a parabola through the peak and its neighbours.
+   - Confidence is how far the peak stands above the dip before it, as a
+     share of its height: near 1 for clean enlarged art, 0.1 to 0.8 for
+     model output. Under 0.2 the command suggests `--size` or `--cell`.
+   - Detection uses about eight frames spread over a clip; the frames share
+     the grid, since a grid that moved between frames would make them
+     flicker.
+3. **Phase and reduce.** The phase on each axis is the one whose evenly
+   spaced lines carry the most edge strength summed down the image: the
+   best single fit to a drifting grid. It is reported within half a cell
+   either way. The sprite is `round(image size / cell)` cells a side (or the
+   size asked for). A source pixel belongs to the cell its centre falls in.
+   A cell is opaque when at least half its pixels are sprite (`--alpha`).
+   Its colour is the k-centroid (two clusters started from the darkest and
+   lightest pixel, eight iterations; the larger cluster's centre, ties to
+   the darker, since outlines are dark), or the most common colour after
+   merging near-equal ones, the plain mean, or the centre pixel
+   (`--method`).
+4. **Palette** (`palette.cpp`). Given (`--palette`: `.gpl`, `.hex`,
+   paint.net `.txt`, or colours typed out), or extracted from the reduced
+   sprites, every frame together, by k-means in OKLab (k-means++ seeding
+   with a fixed seed, so the same input gives the same palette), up to
+   `--colors` colours (default 32). Each extracted colour is the member of
+   its cluster nearest the centre, so the palette keeps the image's own
+   colours rather than averages. Sorted dark to light.
+5. **Map and dither.** Each opaque pixel takes the nearest palette colour.
+   With `--dither bayer2` or `bayer4`, a pixel between its two nearest
+   colours takes the second one where its position along the line between
+   them passes the Bayer threshold, but only when the two are within 0.15 of
+   each other; further apart the pattern reads as noise. Never error
+   diffusion, which moves between frames.
+6. **Frames.** The temporal hold: a pixel keeps its previous frame's colour
+   while that colour is at most 0.02 further from the measured colour than
+   the nearest one is (`--hold`). The flicker measure is the share of
+   pixels going A to B to A over three frames. On P0's walk clip the hold
+   took flicker from 6% to 3.5%.
+7. **Cycle** (`cycle.cpp`). The mean difference between frames `lag` apart,
+   for every lag where at least a quarter of the clip can be compared (a
+   pixel opaque in only one frame counts 0.5). The loop is the lag with the
+   lowest difference among local lows that are at most 75% of the highest
+   difference at shorter lags, so noise in a still clip finds nothing. On
+   P0's walk it is 16 (one full stride), not 8 (the other leg forward).
+   `--pick N` keeps N frames evenly spread over one loop from `--start`.
+8. **Sheet** (`sheet.cpp`). Frames packed left to right in rows of
+   `--columns`, and an atlas in Aseprite's JSON layout (`frames` as an
+   array with `frame`, `duration`; `meta` with the image name and size),
+   which Godot, Unity and Phaser importers read.
+
+## 6. Memory
+
+- **Video memory**, as in limgen: each level has `minFreeMiB`; the engine's
+  auto-fit places the weights; a run that runs out is retried once with
+  `--vae-tiling`.
+- **System RAM**, new: video levels have `minFreeRamMiB`. Wan 2.2 I2V A14B
+  at Q3_K_M is about 14.4 GB of experts, 3.7 GB of text encoder (umt5-xxl at
+  Q4_K_M) and 0.25 GB of VAE. In P0 a clip took `MemAvailable` from 22 to
+  23 GB down to about 4 GB, so the level's `minFreeRamMiB` is 18000; below
+  it pixgen refuses with exit 3 and the figures. A klein job needs about
+  15 GB of its own and never runs beside a Wan job.
+- Weight pages are memory-mapped and count in the engine's resident size
+  (38 GB for a Wan run), so resident size is no guide; `MemAvailable` is.
+
+## 7. Files and paths
+
+| Path | Contents |
+|---|---|
+| `~/.config/pixgen/config.json` | chosen model, LoRAs, sizes, palette, finish defaults, engine backend |
+| `~/.local/share/pixgen/models/<folder>/` | downloaded files (`PIXGEN_MODELS` overrides); shared files are read from limgen's folder instead |
+| `~/.local/share/pixgen/library/<yyyy-mm>/<id>.png` and `.json` | raw images, sprites, sheets, cycle frames, with sidecars |
+| `~/.local/share/pixgen/characters/<id>.json` | characters |
+| `~/.local/share/pixgen/palettes/` | the user's saved palettes (`.gpl`) |
+| `~/.local/state/pixgen/bench.json` | measured timings, for estimates |
+| `~/.cache/pixgen/job-<random>/` | a running job's files; removed after |
+| `/usr/lib/limgen/<backend>/sd-cli` | the engine, from limgen's engine packages |
+
+All honour the XDG variables.
+
+## 8. Metadata
+
+One JSON sidecar per library entry: `id`, `kind` (`raw`, `sprite`, `sheet`,
+`clip`, `cycle`), `created`, `character` (or null), `prompt`, `seed`,
+`model` and `level` with file checksums, `loras` (name, strength, expert,
+licence class), `references` (library ids or template names), `finish` (the
+recipe), `palette` (hex list and its source), `engine` (name, version,
+backend), `source` (the raw image or clip it was made from), and `licences`:
+every model, LoRA and template involved with its SPDX id or terms and
+class. Written once, never changed.
+
+## 9. CLI
+
+Every command takes `--json`. Built in P1:
+
+```
+pixgen pixelate <image or folder>... [--size N|WxH | --cell PX] [--key auto|none|#rrggbb]
+                [--method kcentroid|dominant|mean|centre] [--alpha SHARE]
+                [--palette FILE|COLOURS | --colors N] [--dither none|bayer2|bayer4]
+                [--hold DIST] [--pick N [--start F] [--period P]] [--columns N] [--fps N]
+                [--frames FOLDER | --output FILE] [--preview SCALE] [--json]
+pixgen palette <palette file, colours, or images>... [--colors N] [--output FILE.gpl|.hex]
+               [the finish options above, for images] [--json]
+```
+
+- One image gives one sprite, by default beside it as `<name>-pixel.png`.
+  Several images, or a folder (its PNGs in name order), are frames of one
+  clip: they share key colour, grid and palette, and give a sheet with its
+  atlas (`<folder>-sheet.png` and `.json` beside the folder, or
+  `--output`), or one PNG per frame with `--frames`.
+- `--size N` sets the longer side and the other follows the image's shape,
+  so cells stay square; `--size WxH` is taken as given.
+- `--preview K` (2 to 32) also writes a copy enlarged K times with nearest
+  neighbour, for looking at; the scale stops where a side would pass 8192
+  pixels, and the file name says the scale used (`-x8.png`).
+- Every file to be written (sprite or sheet, atlas, previews, numbered
+  frames, a palette file) is planned before anything is written, and any
+  that would replace an input, symbolic links included, is refused:
+  originals are never written. Folders for outputs are created.
+- A `--palette` value that looks like a file (it has a `/` or ends in
+  `.gpl`, `.hex` or `.txt`) and does not exist is reported as missing.
+- An image keyed out completely is an error, with or without a palette.
+- `--json` reports the size, the grid (cell, offset, whether detected, its
+  confidence), the key (mode, colour, hue tolerance, share removed), the
+  palette (source and colours), for frames the kept frames, flicker before
+  and after the hold and the loop found, and every file written.
+- `pixgen palette` prints a palette file or list, converts it with
+  `--output`, or extracts one from images after finishing them, so the
+  palette is the sprite's.
+
+Planned:
+
+| Command | Milestone |
+|---|---|
+| `pixgen doctor`, `pixgen models [install|remove] ...` | P2 |
+| `pixgen sprite "<description>" --size N [--palette P] [--count N]` | P3 |
+| `pixgen refinish <id> [--palette P] [--factor N] ...` | P3 |
+| `pixgen character new <id> --name NAME`, `pixgen pose`, `pixgen sheet` | P4 |
+| `pixgen animate <id> --motion M --frames N` | P5 |
+| `pixgen export <id> --format sheet|frames|gif`, `pixgen licences <id>` | P7 |
+| `pixgen open [screen]` | P6 |
+
+Exit codes as in `CLAUDE.md`.
+
+## 10. Packaging
+
+`pixgen` Arch package depending on `qt6-declarative`, `qt6-base` and one
+of limgen's engine packages (`limgen-engine-vulkan` by default). No engine
+of its own. Desktop file, icon, translations as in limgen.
+
+## 11. Testing
+
+- `bin/test` builds and runs the Qt tests offscreen, then
+  `tests/bench-tools.sh`.
+- Pixel modules: tests on small images drawn in code (a 4x4 checker
+  enlarged 8x with noise added, a figure on magenta with a white enclosed
+  gap, a two-frame flicker case, a synthetic walk with a known period).
+- `sd-cli` arguments and progress parsing against captured real output from
+  P0 (`tests/data/`).
+- `bin/fake-sd-cli` from limgen, extended for `-r`, LoRA tags and
+  `-M vid_gen` (numbered frame PNGs of the requested size).
+- Overrides as in limgen with `PIXGEN_*` names, so no test reads the real
+  library or downloads anything.
+- Real engine runs are manual and recorded in `models.md`.
+
+## 12. Milestones
+
+| # | Deliverable |
+|---|---|
+| P0 | Spike, no app code. Measure on the reference card: Limbicnation and adirik LoRA strength sweeps in `sd-cli`; the svntax sheet LoRA on klein base and distilled; klein with character and pose references; Wan 2.2 I2V A14B Q3_K_M at 384x384 and 33 frames (time, peak video memory, peak RAM), with and without lightx2v, with the walk LoRA, with start = end; TI2V 5B on the same sprite. Capture `--help`, image, edit and video progress output into `tests/data/`. Write the results and the chosen defaults into `models.md`. |
+| P1 | Done: `pixgen.pro`, `bin/build`, `bin/test`; the pixel modules (`src/pixel/`), Finish; `pixgen pixelate`, `pixgen palette`. Tried on P0's raw images and clips. |
+| P2 | Engine layer from limgen, extended (section 3); `pixgen doctor`, `pixgen models`. |
+| P3 | Prompt, Job, Library; `pixgen sprite`, `pixgen refinish`. |
+| P4 | Character, pose templates, sheets; `pixgen character`, `pixgen pose`, `pixgen sheet`. |
+| P5 | Video jobs, cycles; `pixgen animate`. Only if P0 shows the video model runs here. |
+| P6 | The window. |
+| P7 | Export formats, `pixgen licences`, packaging, translations, README, `v0.1.0`. |
+| P8 | Optional extras in separate processes: RD Flow 64 (non-commercial, opt-in), BiRefNet matting, the Girona inbetweener, Z-Image Turbo with tarn59 as a second style. |
+
+## 13. Risks
+
+- **Animation may not run here.** Wan A14B needs more RAM than a normal
+  desktop leaves free, and no 8 GB sprite run has been published. P0
+  decides; pixgen is useful without it (stills, poses, walk sheets).
+- **LoRA loading in sd.cpp is unproven** for these klein LoRAs, and the
+  rsLoRA strengths reported elsewhere differ by a factor of 20. P0.
+- **Engine churn.** Shared with limgen: one pin, one argument builder,
+  tests against `--help`.
+- **Training-data provenance** of community LoRAs is mostly unknown. The
+  licence class records what the publisher states; the README says that
+  this is all pixgen can check.
+- **Grid reduction quality** differs between sprite styles, and the public
+  pipelines disagree on direct reduction versus redrawing. The finish
+  offers both reduction methods and keeps the raw image so either can be
+  applied later.

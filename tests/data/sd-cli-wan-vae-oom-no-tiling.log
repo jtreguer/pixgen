@@ -1,0 +1,83 @@
+[V] version: stable-diffusion.cpp version master-1106-532d2c1, commit 532d2c1 --- main.cpp:760
+ggml_vulkan: Found 1 Vulkan devices:
+ggml_vulkan: 0 = NVIDIA GeForce RTX 3070 Ti (NVIDIA) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 1 | fp4: 0 | warp size: 32 | shared memory: 49152 | int dot: 1 | matrix cores: NV_coopmat2v
+[V] System Info: 
+   SSE3 = 1 |    SSSE3 = 1 |    AVX = 1 |    AVX2 = 1 |    F16C = 1 |    FMA = 1 |    BMI2 = 1 |    OPENMP = 1 |    REPACK = 1 |  --- main.cpp:761
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[I] loading diffusion model from '/home/user/.local/share/pixgen/models/wan22-i2v-a14b/Wan2.2-I2V-A14B-LowNoise-Q3_K_M.gguf' --- diffusion_engine.cpp:697
+[I] load /home/user/.local/share/pixgen/models/wan22-i2v-a14b/Wan2.2-I2V-A14B-LowNoise-Q3_K_M.gguf using gguf format --- model_loader.cpp:220
+[V] init from '/home/user/.local/share/pixgen/models/wan22-i2v-a14b/Wan2.2-I2V-A14B-LowNoise-Q3_K_M.gguf' --- model_loader.cpp:266
+[V] GGUF v3, tensor_count=1095, metadata_kv_count=3 --- gguf_reader_ext.h:224
+[I] loading high noise diffusion model from '/home/user/.local/share/pixgen/models/wan22-i2v-a14b/Wan2.2-I2V-A14B-HighNoise-Q3_K_M.gguf' --- diffusion_engine.cpp:704
+[I] load /home/user/.local/share/pixgen/models/wan22-i2v-a14b/Wan2.2-I2V-A14B-HighNoise-Q3_K_M.gguf using gguf format --- model_loader.cpp:220
+[V] init from '/home/user/.local/share/pixgen/models/wan22-i2v-a14b/Wan2.2-I2V-A14B-HighNoise-Q3_K_M.gguf' --- model_loader.cpp:266
+[V] GGUF v3, tensor_count=1095, metadata_kv_count=3 --- gguf_reader_ext.h:224
+[I] loading t5xxl from '/home/user/.local/share/pixgen/models/umt5-xxl/umt5-xxl-encoder-Q4_K_M.gguf' --- diffusion_engine.cpp:739
+[I] load /home/user/.local/share/pixgen/models/umt5-xxl/umt5-xxl-encoder-Q4_K_M.gguf using gguf format --- model_loader.cpp:220
+[V] init from '/home/user/.local/share/pixgen/models/umt5-xxl/umt5-xxl-encoder-Q4_K_M.gguf' --- model_loader.cpp:266
+[V] GGUF v3, tensor_count=242, metadata_kv_count=30 --- gguf_reader_ext.h:224
+[I] loading vae from '/home/user/.local/share/pixgen/models/wan22-i2v-a14b/wan_2.1_vae.safetensors' --- diffusion_engine.cpp:768
+[I] load /home/user/.local/share/pixgen/models/wan22-i2v-a14b/wan_2.1_vae.safetensors using safetensors format --- model_loader.cpp:226
+[V] init from '/home/user/.local/share/pixgen/models/wan22-i2v-a14b/wan_2.1_vae.safetensors', prefix = 'vae.' --- model_loader.cpp:294
+[I] Version: Wan 2.2 I2V  --- diffusion_engine.cpp:982
+[I] auto-fit plan: --- backend_fit.cpp:335
+[I]   devices: --- backend_fit.cpp:336
+[I]     Vulkan0      NVIDIA GeForce RTX 3070 Ti       free   6966 MiB, budget   6454 MiB --- backend_fit.cpp:338
+[I]     RAM          free  22918 MiB, params budget  20626 MiB --- backend_fit.cpp:345
+[I]   compute-device weight cache priority: diffusion > te > vae --- backend_fit.cpp:348
+[I]   components (params: compute device -> RAM -> other GPU -> disk): --- backend_fit.cpp:349
+[I]     DiT          params   6843 MiB, compute reserve  2048 MiB -> compute Vulkan0, params cpu --- backend_fit.cpp:358
+[I]     Conditioner  params   3479 MiB, compute reserve  2048 MiB -> compute Vulkan0, params cpu --- backend_fit.cpp:358
+[I]     VAE          params    242 MiB, compute reserve  1024 MiB -> compute Vulkan0, params cpu --- backend_fit.cpp:358
+[I] auto-fit: --backend "diffusion=Vulkan0,te=Vulkan0,vae=Vulkan0" --params-backend "diffusion=cpu,te=cpu,vae=cpu" --- backend_fit.cpp:486
+[V] Initializing backend: Vulkan0 --- ggml_extend_backend.cpp:421
+[V] Initializing backend: CPU --- ggml_extend_backend.cpp:421
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[I] Weight type stat:                      f32: 75   |     f16: 1388 |    q3_K: 560  |    q4_K: 380  |    q5_K: 4    |    q6_K: 25   |    bf16: 194   --- diffusion_engine.cpp:1560
+[I] Conditioner weight type stat:          f32: 73   |    q4_K: 144  |    q6_K: 25    --- diffusion_engine.cpp:1561
+[I] Diffusion model weight type stat:      f32: 1    |     f16: 694  |    q3_K: 280  |    q4_K: 118  |    q5_K: 2     --- diffusion_engine.cpp:1562
+[I] VAE weight type stat:                 bf16: 194   --- diffusion_engine.cpp:1563
+[V] wan: model_type = t2v, num_layers = 40, vace_layers = 0, dim = 2048, ffn_dim = 8192, num_heads = 16 --- wan.hpp:92
+[I] Wan2.2-I2V-14B --- wan.hpp:970
+[V] wan: model_type = t2v, num_layers = 40, vace_layers = 0, dim = 2048, ffn_dim = 8192, num_heads = 16 --- wan.hpp:92
+[I] Wan2.2-I2V-14B --- wan.hpp:970
+[I] using VAE for encoding / decoding --- model_builders.cpp:226
+[V] Wan VAE convolution type: 3D --- wan_vae.hpp:1328
+[I] flash attention auto: Vulkan0 -> on (Vulkan NVIDIA RTX) --- flash_attn.cpp:82
+[I] conv2d direct auto: Vulkan0 -> on (probe: im2col 0.116 ms, direct 0.092 ms) --- conv_direct.cpp:82
+[I] conv3d direct auto: Vulkan0 -> off (probe: im2col 0.165 ms, direct 0.186 ms) --- conv_direct.cpp:82
+[V] validating model metadata --- diffusion_engine.cpp:1314
+[V] model metadata validated; weights will be prepared lazily --- diffusion_engine.cpp:1384
+[I] total params memory size = 17425.01MB (VRAM 0.00MB, RAM 17425.01MB): text_encoders 3479.75MB(RAM), diffusion_model 13703.16MB(RAM), vae 242.10MB(RAM), controlnet 0.00MB(N/A), extensions 0.00MB(N/A) --- diffusion_engine.cpp:1430
+[I] running in FLOW mode --- diffusion_engine.cpp:1485
+[I] preprocess init[0]: 384x384 crop=(0,0,384,384) resize=384x384 pad=(0,0) output=384x384 filter=auto(0) antialias=false --- image_preprocess.cpp:302
+[I] preprocess end[0]: 384x384 crop=(0,0,384,384) resize=384x384 pad=(0,0) output=384x384 filter=auto(0) antialias=false --- image_preprocess.cpp:302
+[V] lora /home/user/.local/share/pixgen/models/loras/lightx2v-i2v-4step-low.safetensors:1.00 --- diffusion_engine.cpp:1835
+[V] lora |high_noise|/home/user/.local/share/pixgen/models/loras/lightx2v-i2v-4step-high.safetensors:1.00 --- diffusion_engine.cpp:1835
+[I] load /home/user/.local/share/pixgen/models/loras/lightx2v-i2v-4step-low.safetensors using safetensors format --- model_loader.cpp:226
+[V] init from '/home/user/.local/share/pixgen/models/loras/lightx2v-i2v-4step-low.safetensors', prefix = 'lora.' --- model_loader.cpp:294
+[I] load /home/user/.local/share/pixgen/models/loras/lightx2v-i2v-4step-high.safetensors using safetensors format --- model_loader.cpp:226
+[V] init from '/home/user/.local/share/pixgen/models/loras/lightx2v-i2v-4step-high.safetensors', prefix = 'lora.model.high_noise_' --- model_loader.cpp:294
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[I] apply lora at runtime --- diffusion_engine.cpp:1749
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[V] high noise lora: /home/user/.local/share/pixgen/models/loras/lightx2v-i2v-4step-high.safetensors --- diffusion_engine.cpp:1644
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[V] high noise lora: /home/user/.local/share/pixgen/models/loras/lightx2v-i2v-4step-high.safetensors --- diffusion_engine.cpp:1644
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[V] high noise lora: /home/user/.local/share/pixgen/models/loras/lightx2v-i2v-4step-high.safetensors --- diffusion_engine.cpp:1644
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[I] apply_loras completed, taking 0.43s --- diffusion_engine.cpp:1875
+[I] get_sigmas with discrete scheduler --- denoiser.hpp:1132
+[I] sampling using Euler method --- request.cpp:478
+[I] sampling(high noise) using Euler method --- request.cpp:480
+[I] IMG2VID --- video.cpp:939
+[I] wan_vae build cached graph cut plan done (taking 2 ms) --- ggml_graph_cut.cpp:1032
+[W] model manager memory on Vulkan0: reported free 6939.94 MB / total 8438.00 MB, tracked weights 0.00 MB / other runtime 0.00 MB / current runtime 0.00 MB --- model_manager.cpp:1813
+[W] execution engine cannot make enough memory available on Vulkan0: need 9213.78 MB device / 8701.78 MB budget, available 6939.94 MB device / 6454.44 MB budget --- execution_engine.cpp:944
+[E] wan_vae segment 1/1 (graph) failed during weight preparation --- execution_engine.cpp:595
+[E] vae encode compute failed --- vae.hpp:308
+[E] failed to encode video conditioning frames --- video.cpp:984
+[E] generate failed --- main.cpp:1001

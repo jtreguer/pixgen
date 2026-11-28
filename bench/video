@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# P0 video runs: one Wan clip from a start image, measured by bench/run.
+#
+# Usage: bench/video <name> <a14b|ti2v> <start.png> <prompt> [options] [-- extra sd-cli arguments]
+#   --size N         width and height (default 384)
+#   --frames N       33, 49 or 81 (default 33)
+#   --loop           also pass the start image as the end image
+#   --steps H,L      high-noise and low-noise steps (A14B; default 4,4)
+#   --cfg H,L        guidance for each expert (default 1,1)
+#   --lora NAME:S    a LoRA on both experts: NAME-high on the high-noise one
+#                    and NAME-low on the low-noise one (repeatable)
+#   --lora-low NAME:S   a LoRA on the low-noise expert only (repeatable)
+#   --backend B      vulkan or cuda (default vulkan)
+#
+# Frames land in build/bench/<name>/f_NNN.png; a GIF of them and a contact
+# sheet are made beside them.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+source "$root/bench/lib.sh"
+[[ $# -ge 4 ]] || { sed -n '4,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+name=$1 model=$2 start=$3 prompt=$4
+shift 4
+size=384 frames=33 loop= steps=4,4 cfg=1,1 backend=vulkan tags= extra=()
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --size) size=$2; shift 2 ;;
+    --frames) frames=$2; shift 2 ;;
+    --loop) loop=1; shift ;;
+    --steps) steps=$2; shift 2 ;;
+    --cfg) cfg=$2; shift 2 ;;
+    --lora) tags+="<lora:${2%:*}-low:${2##*:}><lora:|high_noise|${2%:*}-high:${2##*:}>"; shift 2 ;;
+    --lora-low) tags+="<lora:${2%:*}-low:${2##*:}>"; shift 2 ;;
+    --backend) backend=$2; shift 2 ;;
+    --) shift; extra=("$@"); break ;;
+    *) echo "bench/video: unknown option $1" >&2; exit 2 ;;
+  esac
+done
+case $model in
+  a14b)
+    need "$wan_high" "$wan_low" "$wan_vae" "$umt5"
+    args=(--diffusion-model "$wan_low" --high-noise-diffusion-model "$wan_high" --vae "$wan_vae" --t5xxl "$umt5"
+      --steps "${steps#*,}" --cfg-scale "${cfg#*,}" --sampling-method euler
+      --high-noise-steps "${steps%,*}" --high-noise-cfg-scale "${cfg%,*}" --high-noise-sampling-method euler)
+    ;;
+  ti2v)
+    need "$ti2v" "$ti2v_vae" "$umt5"
+    args=(--diffusion-model "$ti2v" --vae "$ti2v_vae" --t5xxl "$umt5"
+      --steps "${steps#*,}" --cfg-scale "${cfg#*,}" --sampling-method euler)
+    ;;
+  *) echo "bench/video: unknown model $model" >&2; exit 2 ;;
+esac
+args+=(-M vid_gen --lora-model-dir "$loras" -p "$prompt$tags" -i "$start" -W "$size" -H "$size"
+  --video-frames "$frames" --flow-shift 3.0 -s 42 -o "@OUT@/f_%03d.png" -v)
+[[ -n $loop ]] && args+=(--end-img "$start")
+status=0
+"$root/bench/run" "$name" --backend "$backend" -- "${args[@]}" "${extra[@]}" || status=$?
+out=$root/build/bench/$name
+if compgen -G "$out/f_*.png" >/dev/null; then
+  magick -delay 6 -loop 0 "$out"/f_*.png "$out.gif"
+  magick montage "$out"/f_*.png -tile 11x -geometry 128x128+1+1 -background '#222' "$out-sheet.png"
+  echo "gif: $out.gif  sheet: $out-sheet.png"
+fi
+exit "$status"

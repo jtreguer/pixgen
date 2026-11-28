@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Runs sd-cli once with the arguments given and measures it: wall time, peak
+# video memory (nvidia-smi), the engine's peak resident memory and the lowest
+# MemAvailable seen meanwhile (/proc, every 0.5 s), since Wan's weights stream
+# from system RAM. Writes the command, the log and the samples to
+# build/bench/<name>/ and appends one row to build/bench/runs.tsv.
+#
+# Usage: bench/run <name> [--backend vulkan|cuda] -- <sd-cli arguments>
+#
+# The arguments may use @OUT@ for the run's folder. A run counts as failed
+# when sd-cli exits non-zero or logs an error line ("[E] ..."): the pinned
+# release can log a failure and still exit 0.
+#
+# PIXGEN_BENCH_OUT replaces build/bench; PIXGEN_SD_CLI names the engine;
+# PIXGEN_NVIDIA_SMI replaces nvidia-smi (the tests use a fake one).
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+bench_out=${PIXGEN_BENCH_OUT:-$root/build/bench}
+# shellcheck source=bench/lib.sh
+source "$root/bench/lib.sh"
+
+usage() {
+  sed -n '9,9p' "$0" | sed 's/^# \{0,1\}//' >&2
+  exit 2
+}
+
+[[ $# -ge 2 ]] || usage
+name=$1
+shift
+backend=vulkan
+while [[ $# -gt 0 ]]; do
+  case $1 in
+    --backend) backend=$2; shift 2 ;;
+    --) shift; break ;;
+    *) usage ;;
+  esac
+done
+sd_cli=$(sd_cli_for "$backend")
+[[ -x $sd_cli ]] || { echo "bench/run: no engine at $sd_cli" >&2; exit 3; }
+
+out=$bench_out/$name
+mkdir -p "$out"
+args=()
+for a in "$@"; do args+=("${a//@OUT@/$out}"); done
+printf '%q ' "$sd_cli" "${args[@]}" >"$out/cmd"
+echo >>"$out/cmd"
+
+runs=$bench_out/runs.tsv
+[[ -f $runs ]] || printf 'run\tbackend\texit\twall_s\tload_s\tsampling_s\tdecode_s\tvram_free_start_mib\tvram_peak_mib\trss_peak_mib\tmemavail_start_mib\tmemavail_min_mib\tswap_growth_mib\n' >"$runs"
+
+nvidia_smi=${PIXGEN_NVIDIA_SMI:-nvidia-smi}
+meminfo() { awk -v k="$1:" '$1 == k { print int($2 / 1024) }' /proc/meminfo; }
+total_mib=$("$nvidia_smi" --query-gpu=memory.total --format=csv,noheader,nounits | head -1)
+used_mib=$("$nvidia_smi" --query-gpu=memory.used --format=csv,noheader,nounits | head -1)
+avail_start=$(meminfo MemAvailable)
+swap_start=$(( $(meminfo SwapTotal) - $(meminfo SwapFree) ))
+
+"$nvidia_smi" --query-gpu=memory.used --format=csv,noheader,nounits -lms 200 >"$out/vram.samples" &
+vram_sampler=$!
+sampler=
+cleanup() {
+  kill "$vram_sampler" 2>/dev/null || true
+  [[ -n $sampler ]] && kill "$sampler" 2>/dev/null || true
+}
+trap cleanup EXIT
+
+start=$(date +%s.%N)
+"$sd_cli" "${args[@]}" >"$out/log" 2>&1 </dev/null &
+engine=$!
+# VmHWM is the process's own high-water mark, so its last sample is its peak.
+(
+  while kill -0 "$engine" 2>/dev/null; do
+    hwm=$(awk '$1 == "VmHWM:" { print int($2 / 1024) }' "/proc/$engine/status" 2>/dev/null || true)
+    swap=$(( $(meminfo SwapTotal) - $(meminfo SwapFree) ))
+    echo "${hwm:-0} $(meminfo MemAvailable) $swap"
+    sleep 0.5
+  done
+) >"$out/ram.samples" &
+sampler=$!
+status=0
+wait "$engine" || status=$?
+wait "$sampler" 2>/dev/null || true
+sampler=
+wall=$(awk -v a="$start" -v b="$(date +%s.%N)" 'BEGIN { printf "%.1f", b - a }')
+kill "$vram_sampler" 2>/dev/null || true
+wait "$vram_sampler" 2>/dev/null || true
+if [[ $status == 0 ]] && grep -aq '\[E\] ' "$out/log"; then status=1; fi
+
+vram_peak=$(sort -n "$out/vram.samples" | tail -1)
+rss_peak=$(awk '$1 > m { m = $1 } END { print m + 0 }' "$out/ram.samples")
+avail_min=$(awk 'NR == 1 || $2 < m { m = $2 } END { print m + 0 }' "$out/ram.samples")
+swap_peak=$(awk '$3 > m { m = $3 } END { print m + 0 }' "$out/ram.samples")
+
+# Sums the "... completed, taking N s" timings matching a pattern.
+seconds() {
+  { grep -aoE "$1[^0-9]*[0-9]+(\.[0-9]+)?s" "$out/log" || true; } | { grep -oE '[0-9]+(\.[0-9]+)?s$' || true; } |
+    tr -d s | awk '{t += $1; n++} END {if (n) printf "%.2f", t}'
+}
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$backend" "$status" "$wall" \
+  "$(seconds 'loading tensors completed')" "$(seconds 'sampling completed')" "$(seconds 'decode_first_stage completed')" \
+  "$((total_mib - used_mib))" "$vram_peak" "$rss_peak" "$avail_start" "$avail_min" "$((swap_peak > swap_start ? swap_peak - swap_start : 0))" |
+  tee -a "$runs"
+exit "$status"

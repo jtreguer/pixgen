@@ -1,0 +1,145 @@
+[V] version: stable-diffusion.cpp version master-1106-532d2c1, commit 532d2c1 --- main.cpp:760
+ggml_vulkan: Found 1 Vulkan devices:
+ggml_vulkan: 0 = NVIDIA GeForce RTX 3070 Ti (NVIDIA) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 1 | fp4: 0 | warp size: 32 | shared memory: 49152 | int dot: 1 | matrix cores: NV_coopmat2v
+[V] System Info: 
+   SSE3 = 1 |    SSSE3 = 1 |    AVX = 1 |    AVX2 = 1 |    F16C = 1 |    FMA = 1 |    BMI2 = 1 |    OPENMP = 1 |    REPACK = 1 |  --- main.cpp:761
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[I] loading diffusion model from '/home/user/.local/share/limgen/models/flux2-klein-4b/flux-2-klein-4b-Q8_0.gguf' --- diffusion_engine.cpp:697
+[I] load /home/user/.local/share/limgen/models/flux2-klein-4b/flux-2-klein-4b-Q8_0.gguf using gguf format --- model_loader.cpp:220
+[V] init from '/home/user/.local/share/limgen/models/flux2-klein-4b/flux-2-klein-4b-Q8_0.gguf' --- model_loader.cpp:266
+[V] GGUF v3, tensor_count=149, metadata_kv_count=0 --- gguf_reader_ext.h:224
+[I] loading llm from '/home/user/.local/share/limgen/models/qwen3-4b/Qwen3-4B-Q8_0.gguf' --- diffusion_engine.cpp:754
+[I] load /home/user/.local/share/limgen/models/qwen3-4b/Qwen3-4B-Q8_0.gguf using gguf format --- model_loader.cpp:220
+[V] init from '/home/user/.local/share/limgen/models/qwen3-4b/Qwen3-4B-Q8_0.gguf' --- model_loader.cpp:266
+[V] GGUF v3, tensor_count=398, metadata_kv_count=32 --- gguf_reader_ext.h:224
+[I] loading vae from '/home/user/.local/share/limgen/models/flux2-klein-4b/flux2-vae.safetensors' --- diffusion_engine.cpp:768
+[I] load /home/user/.local/share/limgen/models/flux2-klein-4b/flux2-vae.safetensors using safetensors format --- model_loader.cpp:226
+[V] init from '/home/user/.local/share/limgen/models/flux2-klein-4b/flux2-vae.safetensors', prefix = 'vae.' --- model_loader.cpp:294
+[I] Version: Flux.2 klein  --- diffusion_engine.cpp:982
+[I] auto-fit plan: --- backend_fit.cpp:335
+[I]   devices: --- backend_fit.cpp:336
+[I]     Vulkan0      NVIDIA GeForce RTX 3070 Ti       free   6811 MiB, budget   6299 MiB --- backend_fit.cpp:338
+[I]     RAM          free  20605 MiB, params budget  18544 MiB --- backend_fit.cpp:345
+[I]   compute-device weight cache priority: diffusion > te > vae --- backend_fit.cpp:348
+[I]   components (params: compute device -> RAM -> other GPU -> disk): --- backend_fit.cpp:349
+[I]     DiT          params   4101 MiB, compute reserve  2048 MiB -> compute Vulkan0, params cpu --- backend_fit.cpp:358
+[I]     Conditioner  params   4076 MiB, compute reserve  2048 MiB -> compute Vulkan0, params cpu --- backend_fit.cpp:358
+[I]     VAE          params    320 MiB, compute reserve  1024 MiB -> compute Vulkan0, params cpu --- backend_fit.cpp:358
+[I] auto-fit: --backend "diffusion=Vulkan0,te=Vulkan0,vae=Vulkan0" --params-backend "diffusion=cpu,te=cpu,vae=cpu" --- backend_fit.cpp:486
+[V] Initializing backend: Vulkan0 --- ggml_extend_backend.cpp:421
+[V] Initializing backend: CPU --- ggml_extend_backend.cpp:421
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[I] Weight type stat:                      f32: 395  |    q8_0: 333  |     i32: 1    |    bf16: 69    --- diffusion_engine.cpp:1560
+[I] Conditioner weight type stat:          f32: 145  |    q8_0: 253   --- diffusion_engine.cpp:1561
+[I] Diffusion model weight type stat:     q8_0: 80   |    bf16: 69    --- diffusion_engine.cpp:1562
+[I] VAE weight type stat:                  f32: 250  |     i32: 1     --- diffusion_engine.cpp:1563
+[V] llm: num_layers = 36, vocab_size = 151936, hidden_size = 2560, intermediate_size = 9728 --- llm.hpp:460
+[V] flux: depth = 5, depth_single_blocks = 20, guidance_embed = false, context_in_dim = 7680, hidden_size = 3072, num_heads = 24 --- flux.hpp:186
+[I] using VAE for encoding / decoding --- model_builders.cpp:226
+[I] vae decoder: ch = 128 --- auto_encoder_kl.hpp:529
+[I] flash attention auto: Vulkan0 -> on (Vulkan NVIDIA RTX) --- flash_attn.cpp:82
+[I] conv2d direct auto: Vulkan0 -> on (probe: im2col 0.116 ms, direct 0.092 ms) --- conv_direct.cpp:82
+[I] conv3d direct auto: Vulkan0 -> off (probe: im2col 0.167 ms, direct 0.186 ms) --- conv_direct.cpp:82
+[V] validating model metadata --- diffusion_engine.cpp:1314
+[V] model metadata validated; weights will be prepared lazily --- diffusion_engine.cpp:1384
+[I] total params memory size = 8338.27MB (VRAM 0.00MB, RAM 8338.27MB): text_encoders 4076.43MB(RAM), diffusion_model 4101.40MB(RAM), vae 160.43MB(RAM), controlnet 0.00MB(N/A), extensions 0.00MB(N/A) --- diffusion_engine.cpp:1430
+[I] running in Flux FLOW mode --- diffusion_engine.cpp:1490
+[I] generate_image 512x512 --- image.cpp:954
+[V] lora /home/user/.local/share/pixgen/models/loras/adirik-pxart4.safetensors:1.00 --- diffusion_engine.cpp:1835
+[I] load /home/user/.local/share/pixgen/models/loras/adirik-pxart4.safetensors using safetensors format --- model_loader.cpp:226
+[V] init from '/home/user/.local/share/pixgen/models/loras/adirik-pxart4.safetensors', prefix = 'lora.' --- model_loader.cpp:294
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[I] apply lora at runtime --- diffusion_engine.cpp:1749
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[V] using 8 threads for model loading --- model_loader.cpp:194
+[I] apply_loras completed, taking 0.03s --- diffusion_engine.cpp:1875
+[I] Using 'flux2' preset for reference images --- diffusion_engine.cpp:3172
+[I] get_sigmas with Flux2 scheduler --- denoiser.hpp:1189
+[V] Flux2 scheduler: image_seq_len=1024, steps=4, mu=2.031 --- denoiser.hpp:885
+[I] sampling using Euler method --- request.cpp:478
+[V] parse '<|im_start|>user\nPXART4. A pixel art sprite of a knight holding a lantern, game asset, full body, centered, on a flat solid magenta background<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n' to [['<|im_start|>user\n', 1], ['PXART4. A pixel art sprite of a knight holding a lantern, game asset, full body, centered, on a flat solid magenta background', 1], ['<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n', 1], ] --- conditioner.hpp:2246
+[V] split prompt "<|im_start|>user\n" to 3 tokens ["<|im_start|>", "user", "Ċ", ] --- bpe_tokenizer.cpp:245
+[V] split prompt "PXART4. A pixel art sprite of a knight holding a lantern, game asset, full body, centered, on a flat solid magenta background" to 30 tokens ["PX", "ART", "4", ".", "ĠA", "Ġpixel", "Ġart", "Ġsprite", "Ġof", "Ġa", "Ġknight", "Ġholding", "Ġa", "Ġlantern", ",", "Ġgame", "Ġasset", ",", "Ġfull", "Ġbody", ",", "Ġcentered", ",", "Ġon", "Ġa", "Ġflat", "Ġsolid", "Ġmag", "enta", "Ġbackground", ] --- bpe_tokenizer.cpp:245
+[V] split prompt "<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n" to 9 tokens ["<|im_end|>", "Ċ", "<|im_start|>", "assistant", "Ċ", "<think>", "ĊĊ", "</think>", "ĊĊ", ] --- bpe_tokenizer.cpp:245
+[I] qwen3 build cached graph cut plan done (taking 2 ms) --- ggml_graph_cut.cpp:1032
+[V] loading 298/398 tensors from /home/user/.local/share/limgen/models/qwen3-4b/Qwen3-4B-Q8_0.gguf --- model_loader.cpp:1167
+  |##                                                |   9/298 -  10.74MB/s[K  |############################                      | 164/298 -   6.62GB/s[K  |##################################################| 298/298 -   7.69GB/s[K
+[I] loading tensors completed, taking 0.40s (read: 0.35s, memcpy: 0.00s, convert: 0.00s, copy_to_backend: 0.00s) --- model_loader.cpp:1437
+[V] model manager prepared params backend buffers (3155.85 MB, 298 tensors, 1 blocks, RAM) on Vulkan_Host --- model_manager.cpp:504
+[V] model manager staged compute params (3155.85 MB, 298 tensors, 4 blocks) to Vulkan0, taking 0.32s --- model_manager.cpp:632
+[V] qwen3 compute buffer size: 59.00 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:727
+[V] qwen3 compute buffer size: 1.00 MB(RAM) on CPU (peak across 1 segment) --- execution_engine.cpp:727
+[V] computing condition graph completed, taking 1233 ms --- conditioner.hpp:3450
+[V] conditioning cache stored (1/4) --- conditioning_cache.h:118
+[I] get_learned_condition completed, taking 1.23s --- image.cpp:664
+[I] generating image: 1/4 - seed 42 --- image.cpp:1005
+[I] flux build cached graph cut plan done (taking 2 ms) --- ggml_graph_cut.cpp:1032
+[V] loading 149/149 tensors from /home/user/.local/share/limgen/models/flux2-klein-4b/flux-2-klein-4b-Q8_0.gguf --- model_loader.cpp:1167
+  |###                                               |   6/149 -   0.00MB/s[K  |###########################                       |  79/149 -   7.27GB/s[K  |############################################      | 131/149 -   7.35GB/s[K  |##################################################| 149/149 -   6.65GB/s[K
+[I] loading tensors completed, taking 0.60s (read: 0.48s, memcpy: 0.00s, convert: 0.00s, copy_to_backend: 0.00s) --- model_loader.cpp:1437
+[V] model manager prepared params backend buffers (4453.90 MB, 309 tensors, 3 blocks, RAM) on Vulkan_Host --- model_manager.cpp:504
+[V] model manager staged compute params (4101.40 MB, 149 tensors, 5 blocks) to Vulkan0, taking 0.41s --- model_manager.cpp:632
+[V] model manager staged compute params (352.50 MB, 160 tensors, 1 blocks) to Vulkan0, taking 0.04s --- model_manager.cpp:632
+[V] flux compute buffer size: 401.00 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:727
+[V] flux compute buffer size: 17.00 MB(RAM) on CPU (peak across 1 segment) --- execution_engine.cpp:727
+  |============>                                     | 1/4 -   2.17s/it[K  |=========================>                        | 2/4 -   3.09it/s[K  |=====================================>            | 3/4 -   3.10it/s[K  |==================================================| 4/4 -   3.09it/s[K
+[I] sampling completed, taking 3.24s --- image.cpp:1038
+[I] generating image: 2/4 - seed 43 --- image.cpp:1005
+[V] model manager staged compute params (4101.40 MB, 149 tensors, 5 blocks) to Vulkan0, taking 0.41s --- model_manager.cpp:632
+[V] model manager staged compute params (352.50 MB, 160 tensors, 1 blocks) to Vulkan0, taking 0.04s --- model_manager.cpp:632
+[V] flux compute buffer size: 401.00 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:727
+[V] flux compute buffer size: 17.00 MB(RAM) on CPU (peak across 1 segment) --- execution_engine.cpp:727
+  |============>                                     | 1/4 -   1.27it/s[K  |=========================>                        | 2/4 -   3.07it/s[K  |=====================================>            | 3/4 -   3.10it/s[K  |==================================================| 4/4 -   3.09it/s[K
+[I] sampling completed, taking 1.86s --- image.cpp:1038
+[I] generating image: 3/4 - seed 44 --- image.cpp:1005
+[V] model manager staged compute params (4101.40 MB, 149 tensors, 5 blocks) to Vulkan0, taking 0.41s --- model_manager.cpp:632
+[V] model manager staged compute params (352.50 MB, 160 tensors, 1 blocks) to Vulkan0, taking 0.04s --- model_manager.cpp:632
+[V] flux compute buffer size: 401.00 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:727
+[V] flux compute buffer size: 17.00 MB(RAM) on CPU (peak across 1 segment) --- execution_engine.cpp:727
+  |============>                                     | 1/4 -   1.26it/s[K  |=========================>                        | 2/4 -   3.05it/s[K  |=====================================>            | 3/4 -   3.07it/s[K  |==================================================| 4/4 -   3.07it/s[K
+[I] sampling completed, taking 1.87s --- image.cpp:1038
+[I] generating image: 4/4 - seed 45 --- image.cpp:1005
+[V] model manager staged compute params (4101.40 MB, 149 tensors, 5 blocks) to Vulkan0, taking 0.41s --- model_manager.cpp:632
+[V] model manager staged compute params (352.50 MB, 160 tensors, 1 blocks) to Vulkan0, taking 0.04s --- model_manager.cpp:632
+[V] flux compute buffer size: 401.00 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:727
+[V] flux compute buffer size: 17.00 MB(RAM) on CPU (peak across 1 segment) --- execution_engine.cpp:727
+  |============>                                     | 1/4 -   1.27it/s[K  |=========================>                        | 2/4 -   3.05it/s[K  |=====================================>            | 3/4 -   3.06it/s[K  |==================================================| 4/4 -   3.07it/s[K
+[I] sampling completed, taking 1.87s --- image.cpp:1038
+[I] generating 4 latent images completed, taking 8.82s --- image.cpp:1050
+[I] decoding 4 latents --- image.cpp:689
+[I] vae build cached graph cut plan done (taking 0 ms) --- ggml_graph_cut.cpp:1032
+[V] loading 140/251 tensors from /home/user/.local/share/limgen/models/flux2-klein-4b/flux2-vae.safetensors --- model_loader.cpp:1167
+  |######                                            |  16/140 -  28.82MB/s[K  |##################################################| 140/140 - 941.72MB/s[K
+[I] loading tensors completed, taking 0.20s (read: 0.01s, memcpy: 0.00s, convert: 0.01s, copy_to_backend: 0.00s) --- model_loader.cpp:1437
+[V] model manager prepared params backend buffers ( 94.72 MB, 140 tensors, 1 blocks, RAM) on Vulkan_Host --- model_manager.cpp:504
+[V] model manager staged compute params ( 94.72 MB, 140 tensors, 1 blocks) to Vulkan0, taking 0.01s --- model_manager.cpp:632
+[V] vae compute buffer size: 640.00 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:727
+[V] vae compute buffer size: 0.50 MB(RAM) on CPU (peak across 1 segment) --- execution_engine.cpp:727
+[V] computing vae decode graph completed, taking 0.40s --- vae.hpp:386
+[I] latent 1 decoded, taking 0.40s --- image.cpp:755
+[V] model manager staged compute params ( 94.72 MB, 140 tensors, 1 blocks) to Vulkan0, taking 0.01s --- model_manager.cpp:632
+[V] vae compute buffer size: 640.00 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:727
+[V] vae compute buffer size: 0.50 MB(RAM) on CPU (peak across 1 segment) --- execution_engine.cpp:727
+[V] computing vae decode graph completed, taking 0.17s --- vae.hpp:386
+[I] latent 2 decoded, taking 0.17s --- image.cpp:755
+[V] model manager staged compute params ( 94.72 MB, 140 tensors, 1 blocks) to Vulkan0, taking 0.02s --- model_manager.cpp:632
+[V] vae compute buffer size: 640.00 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:727
+[V] vae compute buffer size: 0.50 MB(RAM) on CPU (peak across 1 segment) --- execution_engine.cpp:727
+[V] computing vae decode graph completed, taking 0.18s --- vae.hpp:386
+[I] latent 3 decoded, taking 0.18s --- image.cpp:755
+[V] model manager staged compute params ( 94.72 MB, 140 tensors, 1 blocks) to Vulkan0, taking 0.01s --- model_manager.cpp:632
+[V] vae compute buffer size: 640.00 MB(VRAM) on Vulkan0 (peak across 1 segment) --- execution_engine.cpp:727
+[V] vae compute buffer size: 0.50 MB(RAM) on CPU (peak across 1 segment) --- execution_engine.cpp:727
+[V] computing vae decode graph completed, taking 0.17s --- vae.hpp:386
+[I] latent 4 decoded, taking 0.17s --- image.cpp:755
+[I] decode_first_stage completed, taking 0.93s --- image.cpp:759
+[I] runtime_lora_models: --- diffusion_engine.cpp:1814
+[I] (160 / 160) LoRA tensors have been applied, lora_file_path = /home/user/.local/share/pixgen/models/loras/adirik-pxart4.safetensors --- lora.hpp:1054
+[I] generate_image completed in 11.08s --- image.cpp:1227
+[V] model manager released params backend buffers (7704.47 MB, 747 tensors, 5 blocks, RAM) from Vulkan_Host --- model_manager.cpp:1312
+[I] save result image 0 to '/tmp/pixgen-job/adirik-1.0-knight/img-0.png' (success) --- main.cpp:501
+[I] save result image 1 to '/tmp/pixgen-job/adirik-1.0-knight/img-1.png' (success) --- main.cpp:501
+[I] save result image 2 to '/tmp/pixgen-job/adirik-1.0-knight/img-2.png' (success) --- main.cpp:501
+[I] save result image 3 to '/tmp/pixgen-job/adirik-1.0-knight/img-3.png' (success) --- main.cpp:501
+[I] 4/4 images saved --- main.cpp:534

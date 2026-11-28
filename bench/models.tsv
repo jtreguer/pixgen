@@ -1,0 +1,23 @@
+# Files for the P0 spike (docs/models.md section 5), fetched by bench/fetch
+# into ~/.local/share/pixgen/models/<folder>/. Hugging Face files are pinned to
+# the repository commit they were checked at on 26 November 2026; SHA-256 sums
+# come from the publisher (Hugging Face LFS). FLUX.2 klein 4B (distilled), its
+# VAE and the Qwen3-4B encoder are not listed: the spike reads them from
+# limgen's model folder, where they already are (bench/lib.sh).
+#
+# folder	file	bytes	sha256	url
+flux2-klein-base-4b	flux-2-klein-base-4b-Q8_0.gguf	4300629440	197fbc64147d4f0a0ddf4c9e667b05a3790a73ed12f92d391f0f4d286ee30fe8	https://huggingface.co/leejet/FLUX.2-klein-base-4B-GGUF/resolve/d12671125306ca6b5f6db1b33ed4c80c8511a53f/flux-2-klein-base-4b-Q8_0.gguf
+loras	limbicnation-pixel-art.safetensors	325280664	72ac6e652196cd9f450d4d3256d197978d3fa690e22dc21361d3bd4fb4e8250e	https://huggingface.co/Limbicnation/pixel-art-lora/resolve/0ac8e5c3400af68228811edc324721e25fc26777/pytorch_lora_weights.safetensors
+loras	limbicnation-pixel-art-comfyui.safetensors	325276656	24e938f510f5dd0c890ac8b1078f4abb87a50c9c053b2e85c44821c0f30011ad	https://huggingface.co/Limbicnation/pixel-art-lora/resolve/0ac8e5c3400af68228811edc324721e25fc26777/pytorch_lora_weights.comfyui.safetensors
+loras	adirik-pxart4.safetensors	369644416	eec52255dd0611861def82a2a7c8b0439a4b0748a77ca55802a097013176564a	https://huggingface.co/adirik/pixel-art-lora-flux.2-klein-4B/resolve/cb04fb378e80efc7be0450457714a50292f011d1/pixelart_lora.safetensors
+loras	svntax-4walk-v1.safetensors	92426736	a968c042c2443bf6bfed41ce833a0e06bf5bbb7961ac40b88fb7257a940ae54e	https://huggingface.co/svntax-dev/pixel_spritesheet_4walk_small_lora_v1/resolve/cb8bffe5b9b92e656e31e7f940ec4a38047d6a88/pixel_4walk_small_flux2_klein_base_4b_v1.safetensors
+wan22-i2v-a14b	Wan2.2-I2V-A14B-HighNoise-Q3_K_M.gguf	7176106496	ac3a72d74330e030fe2ded047b0ef9afc21dd90afc4f300c7aa79e1b0f9dd940	https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q3_K_M.gguf
+wan22-i2v-a14b	Wan2.2-I2V-A14B-LowNoise-Q3_K_M.gguf	7176106496	4472e4e30a9729da0e0de36c708c45344a70799d431b17371b0c513d20a1351b	https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/LowNoise/Wan2.2-I2V-A14B-LowNoise-Q3_K_M.gguf
+wan22-i2v-a14b	wan_2.1_vae.safetensors	253815318	2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b	https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors
+umt5-xxl	umt5-xxl-encoder-Q4_K_M.gguf	3655145312	17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40	https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q4_K_M.gguf
+loras	wan-pixel-walk-high.safetensors	153453624	16f623f5513d30d665c29f47fb74685dce37413423e0e05a0b7fb6cacbe83b2f	https://huggingface.co/theamusing/wan2.2_pixel_walk_lora/resolve/306a0d549da139e287b7cdb6d53bc5fc91cb68af/pixel_walk_lora_v1_high_noise.safetensors
+loras	wan-pixel-walk-low.safetensors	153453624	e83e0d540c3002edf7c97b7a4312dd3fc0af35458978b2dad65883c4e9e6a4f5	https://huggingface.co/theamusing/wan2.2_pixel_walk_lora/resolve/306a0d549da139e287b7cdb6d53bc5fc91cb68af/pixel_walk_lora_v1_low_noise.safetensors
+loras	lightx2v-i2v-4step-high.safetensors	1226977424	d176c808d6fc461999b68e321efcb7501b20b8c3797523ed0df14f7d1deff11e	https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors
+loras	lightx2v-i2v-4step-low.safetensors	1226977424	024f21de095bc8fad9809ded3e9e49a2e170dcf27075da8145ba7d60d8aab7f9	https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors
+wan22-ti2v-5b	Wan2.2-TI2V-5B-Q6_K.gguf	4211683680	355f6bee35c4c6cbd0f275112619fe8ac6f7b9b067b885723667b3bde29497c3	https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF/resolve/57437632ddd08bdcbd1508c866aa22e126ed51d2/Wan2.2-TI2V-5B-Q6_K.gguf
+wan22-ti2v-5b	wan2.2_vae.safetensors	1409400960	e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156	https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae/wan2.2_vae.safetensors
