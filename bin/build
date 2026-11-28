@@ -1,0 +1,13 @@
+#!/bin/sh
+# Builds the app into build/pixgen with qmake6 and make.
+set -eu
+
+ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+mkdir -p "$ROOT/build/app"
+cd "$ROOT/build/app"
+
+qmake6 "$ROOT/pixgen.pro"
+make -j"$(nproc)"
+cp pixgen "$ROOT/build/pixgen"
+
+echo "Built $ROOT/build/pixgen"
