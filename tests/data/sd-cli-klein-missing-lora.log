@@ -1,0 +1,55 @@
+[W] can not found lora /home/user/.local/share/pixgen/models/loras/does-not-exist --- common.cpp:2409
+ggml_vulkan: Found 1 Vulkan devices:
+ggml_vulkan: 0 = NVIDIA GeForce RTX 3070 Ti (NVIDIA) | uma: 0 | rebar: 0 | fp16: 1 | bf16: 1 | fp4: 0 | warp size: 32 | shared memory: 49152 | int dot: 1 | matrix cores: NV_coopmat2v
+[I] loading diffusion model from '/home/user/.local/share/limgen/models/flux2-klein-4b/flux-2-klein-4b-Q8_0.gguf' --- diffusion_engine.cpp:697
+[I] load /home/user/.local/share/limgen/models/flux2-klein-4b/flux-2-klein-4b-Q8_0.gguf using gguf format --- model_loader.cpp:220
+[I] loading llm from '/home/user/.local/share/limgen/models/qwen3-4b/Qwen3-4B-Q8_0.gguf' --- diffusion_engine.cpp:754
+[I] load /home/user/.local/share/limgen/models/qwen3-4b/Qwen3-4B-Q8_0.gguf using gguf format --- model_loader.cpp:220
+[I] loading vae from '/home/user/.local/share/limgen/models/flux2-klein-4b/flux2-vae.safetensors' --- diffusion_engine.cpp:768
+[I] load /home/user/.local/share/limgen/models/flux2-klein-4b/flux2-vae.safetensors using safetensors format --- model_loader.cpp:226
+[I] Version: Flux.2 klein  --- diffusion_engine.cpp:982
+[I] auto-fit plan: --- backend_fit.cpp:335
+[I]   devices: --- backend_fit.cpp:336
+[I]     Vulkan0      NVIDIA GeForce RTX 3070 Ti       free   5987 MiB, budget   5475 MiB --- backend_fit.cpp:338
+[I]     RAM          free  17180 MiB, params budget  15132 MiB --- backend_fit.cpp:345
+[I]   compute-device weight cache priority: diffusion > te > vae --- backend_fit.cpp:348
+[I]   components (params: compute device -> RAM -> other GPU -> disk): --- backend_fit.cpp:349
+[I]     DiT          params   4101 MiB, compute reserve  2048 MiB -> compute Vulkan0, params cpu --- backend_fit.cpp:358
+[I]     Conditioner  params   4076 MiB, compute reserve  2048 MiB -> compute Vulkan0, params cpu --- backend_fit.cpp:358
+[I]     VAE          params    320 MiB, compute reserve  1024 MiB -> compute Vulkan0, params cpu --- backend_fit.cpp:358
+[I] auto-fit: --backend "diffusion=Vulkan0,te=Vulkan0,vae=Vulkan0" --params-backend "diffusion=cpu,te=cpu,vae=cpu" --- backend_fit.cpp:486
+[I] Weight type stat:                      f32: 395  |    q8_0: 333  |     i32: 1    |    bf16: 69    --- diffusion_engine.cpp:1560
+[I] Conditioner weight type stat:          f32: 145  |    q8_0: 253   --- diffusion_engine.cpp:1561
+[I] Diffusion model weight type stat:     q8_0: 80   |    bf16: 69    --- diffusion_engine.cpp:1562
+[I] VAE weight type stat:                  f32: 250  |     i32: 1     --- diffusion_engine.cpp:1563
+[I] using VAE for encoding / decoding --- model_builders.cpp:226
+[I] vae decoder: ch = 128 --- auto_encoder_kl.hpp:529
+[I] flash attention auto: Vulkan0 -> on (Vulkan NVIDIA RTX) --- flash_attn.cpp:82
+[I] conv2d direct auto: Vulkan0 -> on (probe: im2col 0.117 ms, direct 0.092 ms) --- conv_direct.cpp:82
+[I] conv3d direct auto: Vulkan0 -> off (probe: im2col 0.166 ms, direct 0.186 ms) --- conv_direct.cpp:82
+[I] total params memory size = 8338.27MB (VRAM 0.00MB, RAM 8338.27MB): text_encoders 4076.43MB(RAM), diffusion_model 4101.40MB(RAM), vae 160.43MB(RAM), controlnet 0.00MB(N/A), extensions 0.00MB(N/A) --- diffusion_engine.cpp:1430
+[I] running in Flux FLOW mode --- diffusion_engine.cpp:1490
+[I] generate_image 256x256 --- image.cpp:954
+[I] Using 'flux2' preset for reference images --- diffusion_engine.cpp:3172
+[I] get_sigmas with Flux2 scheduler --- denoiser.hpp:1189
+[I] sampling using Euler method --- request.cpp:478
+[I] qwen3 build cached graph cut plan done (taking 1 ms) --- ggml_graph_cut.cpp:1032
+  |#                                                 |   5/298 -   0.00MB/s[K  |########                                          |  42/298 -   1.14GB/s[K  |##############                                    |  80/298 -   1.50GB/s[K  |####################                              | 118/298 -   1.54GB/s[K  |##########################                        | 151/298 -   1.53GB/s[K  |#################################                 | 194/298 -   2.01GB/s[K  |#########################################         | 241/298 -   2.01GB/s[K  |################################################  | 285/298 -   2.00GB/s[K  |##################################################| 298/298 -   1.92GB/s[K
+[I] loading tensors completed, taking 1.60s (read: 1.47s, memcpy: 0.00s, convert: 0.00s, copy_to_backend: 0.00s) --- model_loader.cpp:1437
+[I] get_learned_condition completed, taking 2.48s --- image.cpp:664
+[I] generating image: 1/1 - seed 1 --- image.cpp:1005
+[I] flux build cached graph cut plan done (taking 1 ms) --- ggml_graph_cut.cpp:1032
+  |###                                               |   6/149 -   0.00MB/s[K  |##########                                        |  29/149 -   1.44GB/s[K  |#################                                 |  48/149 -   1.70GB/s[K  |######################                            |  64/149 -   1.74GB/s[K  |###########################                       |  78/149 -   1.61GB/s[K  |###############################                   |  90/149 -   1.67GB/s[K  |###################################               | 104/149 -   1.81GB/s[K  |#######################################           | 115/149 -   1.79GB/s[K  |############################################      | 131/149 -   1.87GB/s[K  |################################################# | 146/149 -   1.88GB/s[K  |##################################################| 149/149 -   1.98GB/s[K
+[I] loading tensors completed, taking 2.03s (read: 1.97s, memcpy: 0.00s, convert: 0.00s, copy_to_backend: 0.00s) --- model_loader.cpp:1437
+  |=========================>                        | 1/2 -   3.69s/it[K  |==================================================| 2/2 -   7.75it/s[K
+[I] sampling completed, taking 3.91s --- image.cpp:1038
+[I] generating 1 latent images completed, taking 3.91s --- image.cpp:1050
+[I] decoding 1 latents --- image.cpp:689
+[I] vae build cached graph cut plan done (taking 1 ms) --- ggml_graph_cut.cpp:1032
+  |###                                               |   7/140 -   0.00MB/s[K  |##################################################| 140/140 - 941.72MB/s[K
+[I] loading tensors completed, taking 0.20s (read: 0.08s, memcpy: 0.00s, convert: 0.02s, copy_to_backend: 0.00s) --- model_loader.cpp:1437
+[I] latent 1 decoded, taking 0.30s --- image.cpp:755
+[I] decode_first_stage completed, taking 0.30s --- image.cpp:759
+[I] generate_image completed in 6.76s --- image.cpp:1227
+[I] save result image 0 to '/tmp/pixgen-job/p2-missing-lora/img-0.png' (success) --- main.cpp:501
+[I] 1/1 images saved --- main.cpp:534

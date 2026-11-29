@@ -1,4 +1,5 @@
 #include "cli.h"
+#include "clisupport.h"
 
 #include "finish.h"
 #include "pixel/cycle.h"
@@ -22,66 +23,9 @@
 
 namespace Cli {
 
+using namespace Support;
+
 namespace {
-
-enum Exit { Ok = 0, Error = 1, Usage = 2, NotRunnable = 3 };
-
-QString tr(const char *text) { return QCoreApplication::translate("Cli", text); }
-
-void print(FILE *stream, const QString &text) { fprintf(stream, "%s\n", qPrintable(text)); }
-void print(const QJsonObject &object) { fputs(QJsonDocument(object).toJson().constData(), stdout); }
-
-double rounded(double value, int places = 2) {
-    const double scale = std::pow(10.0, places);
-    return std::round(value * scale) / scale;
-}
-
-int fail(const QString &message, int code = Error) {
-    print(stderr, message);
-    return code;
-}
-
-// A parser for one command. QCommandLineParser::process() would exit with
-// status 1 on a bad option, but usage errors exit 2, so parse() is used and
-// the result handled here.
-struct Command {
-    QCommandLineParser parser;
-    int status = -1; // set when the command should stop: help printed or a usage error
-
-    Command(const QString &name, const QString &description, const QString &arguments) {
-        parser.setApplicationDescription(description);
-        parser.addHelpOption();
-        parser.addPositionalArgument(name, description, arguments);
-        parser.addOption({"json", tr("Print the result as JSON")});
-    }
-
-    bool parse(const QStringList &arguments, int least, int most) {
-        if (!parser.parse(arguments)) {
-            status = fail(parser.errorText() + "\n" + parser.helpText().trimmed(), Usage);
-            return false;
-        }
-        if (parser.isSet("help")) {
-            print(stdout, parser.helpText().trimmed());
-            status = Ok;
-            return false;
-        }
-        const int given = int(parser.positionalArguments().size()) - 1; // the first is the command
-        if (most >= 0 && given > most) {
-            status = usage(tr("Unexpected argument: %1").arg(parser.positionalArguments().value(most + 1)));
-            return false;
-        }
-        if (given < least) {
-            status = usage(tr("Missing argument."));
-            return false;
-        }
-        return true;
-    }
-    int usage(const QString &message) { return fail(message + "\n" + parser.helpText().trimmed(), Usage); }
-    bool json() const { return parser.isSet("json"); }
-    QStringList arguments() const { return parser.positionalArguments().mid(1); }
-    QString value(const QString &name) const { return parser.value(name); }
-    bool isSet(const QString &name) const { return parser.isSet(name); }
-};
 
 // Writes beside the target and renames into place, so a failure never
 // leaves half a file where the user expects a whole one.
@@ -614,7 +558,7 @@ int palette(const QStringList &arguments) {
     return Ok;
 }
 
-const QStringList commands = {"pixelate", "palette"};
+const QStringList commands = {"pixelate", "palette", "doctor", "models"};
 
 } // namespace
 
@@ -624,7 +568,9 @@ QString summary() {
     return tr("Usage: pixgen <command> [options]\n\n"
               "Commands:\n"
               "  pixelate   Turn an AI image or a clip's frames into pixel-art sprites\n"
-              "  palette    Print, convert or extract a palette\n\n"
+              "  palette    Print, convert or extract a palette\n"
+              "  doctor     Check the engine, the GPU, memory and the installed models\n"
+              "  models     List the models and LoRAs, or download one\n\n"
               "pixgen <command> --help describes a command.");
 }
 
@@ -635,6 +581,10 @@ int run(const QStringList &arguments) {
         return pixelate(arguments);
     if (command == "palette")
         return palette(arguments);
+    if (command == "doctor")
+        return doctor(arguments);
+    if (command == "models")
+        return models(arguments);
     if (command == "--version" || command == "version") {
         print(stdout, QStringLiteral("pixgen %1").arg(QCoreApplication::applicationVersion()));
         return Ok;

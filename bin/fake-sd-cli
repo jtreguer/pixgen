@@ -1,0 +1,382 @@
+#!/usr/bin/env python3
+"""Stands in for sd-cli, for tests and for working on pixgen without a GPU
+(docs/technical.md section 11). Taken from limgen (bin/fake-sd-cli, MIT,
+commit 621d9e4) and extended for pixgen: reference images, LoRA tags and
+-M vid_gen.
+
+    PIXGEN_SD_CLI=bin/fake-sd-cli build/pixgen doctor
+
+It answers --version, --help and --list-devices like the pinned release,
+prints progress in sd-cli's format (carriage-return redraws and all), and
+writes solid-colour PNGs of the requested size, a colour per seed. With
+--init-img and --strength it runs image to image as the pinned release
+does: it announces "target t_enc is N steps" and samples N + 1. With
+-M upscale it writes a PNG four times the size of the input, in one colour,
+counting tiles as the real upscaler does. Model files must exist, as for the
+real engine, but their contents are not read.
+
+Reference images (-r / --ref-image) must be readable PNGs. LoRA tags in the
+prompt (<lora:NAME:S>, <lora:|high_noise|NAME:S>) name NAME.safetensors in
+--lora-model-dir; each one found prints the engine's load line and its
+"(N / N) LoRA tensors have been applied" line (low-noise and image LoRAs
+only, as the pinned release does). A missing one only gets the pinned
+release's warning, and the run goes on without it. With -M vid_gen it prints the stages the real engine
+prints at [I] level (IMG2VID, encode tiles, generate_video, high-noise
+steps, "sampling(high noise) completed", steps, "sampling completed",
+decode tiles, "decode_first_stage completed") and writes --video-frames
+numbered PNG frames.
+
+FAKE_SD_CLI_MODE makes it misbehave the way the real engine can:
+  oom          runs out of video memory (exit 1); an upscale logs the
+               failure, saves its input unscaled and exits 0, as the
+               pinned release does
+  oom-once     runs out of memory unless --vae-tiling is given, or for an
+               upscale, unless the tile size is 128
+  fail         reports an error (exit 1)
+  error-exit0  reports an error but exits 0 (the pinned release does this)
+  wrong-size   writes 64x64 images
+  hang         stops after the first step (or tile) until it is killed
+  hang-ignore-term  the same, and ignores SIGTERM, so only SIGKILL ends it
+  no-gpu       lists only a CPU device
+  old-version  reports another release
+  crash-at-exit  saves everything, says so, then dies of SIGABRT, as the
+               NVIDIA Vulkan driver can make sd-cli do as it exits
+  crash-before-save  dies of SIGABRT after sampling, before saving
+  lora-partial applies only half of each LoRA's tensors, as the pinned
+               release did with Limbicnation's original file (P0)
+FAKE_SD_CLI_LOG appends each call's arguments, one JSON list per line.
+FAKE_SD_CLI_STEP_SECONDS sets the pause per step (default 0.01).
+"""
+import json
+import os
+import re
+import signal
+import struct
+import sys
+import time
+import zlib
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MODE = os.environ.get("FAKE_SD_CLI_MODE", "")
+STEP_SECONDS = float(os.environ.get("FAKE_SD_CLI_STEP_SECONDS", "0.01"))
+
+
+def png(path, width, height, rgb):
+    """Writes a solid-colour PNG without any library."""
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+    row = b"\x00" + bytes(rgb) * width
+    data = zlib.compress(row * height, 1)
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    with open(path, "wb") as out:
+        out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", data) + chunk(b"IEND", b""))
+
+
+def say(text, end="\n"):
+    sys.stdout.write(text + end)
+    sys.stdout.flush()
+
+
+def option(args, *names, default=None):
+    for i, arg in enumerate(args):
+        if arg in names and i + 1 < len(args):
+            return args[i + 1]
+    return default
+
+
+def png_size(path):
+    with open(path, "rb") as image:
+        header = image.read(24)
+    if header[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError("not a PNG")
+    return struct.unpack(">II", header[16:24])
+
+
+def expand(template, n):
+    """The engine's output name for image or frame n: %d or %03d filled in."""
+    if "%03d" in template:
+        return template.replace("%03d", f"{n:03d}")
+    return template.replace("%d", str(n)) if "%d" in template else template
+
+
+LORA = re.compile(r"<lora:(\|high_noise\|)?([^:>]+):([0-9.]+)>")
+
+
+def check_loras(args):
+    """Reports each LoRA in the prompt as the pinned release does, or fails
+    when a file is missing. Returns False on failure."""
+    prompt = option(args, "--prompt", "-p", default="")
+    folder = option(args, "--lora-model-dir", default=".")
+    for high, name, _strength in LORA.findall(prompt):
+        path = os.path.join(folder, name + ".safetensors")
+        if not os.path.isfile(path):
+            # The pinned release only warns, then draws without the LoRA.
+            say(f"[W] can not found lora {os.path.join(folder, name)} --- common.cpp:2409")
+            continue
+        say(f"[I] load {path} using safetensors format --- model_loader.cpp:226")
+    for high, name, _strength in LORA.findall(prompt):
+        path = os.path.join(folder, name + ".safetensors")
+        if high or not os.path.isfile(path):
+            continue  # the pinned release prints no count for high-noise LoRAs
+        if MODE == "lora-partial":
+            say(f"[W] Only (86 / 172) LoRA tensors have been applied, lora_file_path = {path} --- lora.hpp:1051")
+        else:
+            say(f"[I] (160 / 160) LoRA tensors have been applied, lora_file_path = {path} --- lora.hpp:1054")
+    return True
+
+
+def progress(n, total):
+    done = 50 * n // total
+    bar = "|" + "=" * done + (">" if done < 50 else "") + " " * (49 - done) + "|"
+    say(f"\r  {bar} {n}/{total} - {STEP_SECONDS:.2f}s/it\x1b[K", end="\n" if n == total else "")
+
+
+def upscale(args):
+    model = option(args, "--upscale-model")
+    source = option(args, "--init-img", "-i")
+    output = option(args, "--output", "-o", default="output.png")
+    tile = int(option(args, "--upscale-tile-size", default="128"))
+    if model is None or not os.path.isfile(model):
+        say(f"[E] cannot inspect model source '{model}': No such file or directory --- model_loader_files.cpp:25")
+        return 1
+    try:
+        width, height = png_size(source)
+    except (OSError, ValueError, TypeError):
+        say(f"[E] load image from '{source}' failed --- main.cpp:880")
+        return 1
+    say(f"[I] upscaling from ({width} x {height}) to ({width * 4} x {height * 4}) --- upscaler.cpp:71")
+    if MODE == "oom" or (MODE == "oom-once" and tile > 128):
+        say("[W] execution engine cannot make enough memory available on Vulkan0 --- execution_engine.cpp:944")
+        say("[E] upscaler compute failed --- image_upscale.cpp:125")
+        say("[E] upscale failed --- main.cpp:1038")
+        with open(source, "rb") as original, open(output, "wb") as out:
+            out.write(original.read())
+        say(f"[I] save result image 0 to '{output}' (success) --- main.cpp:501")
+        return 0
+    if MODE == "fail":
+        say("[E] fake engine failure --- fake.cpp:1")
+        return 1
+    # Tiles overlap, so the real count is higher than the area suggests;
+    # the exact number does not matter to limgen.
+    tiles = max(1, -(-width // max(1, tile // 2))) * max(1, -(-height // max(1, tile // 2)))
+    for n in range(1, tiles + 1):
+        progress(n, tiles)
+        if MODE == "hang":
+            while True:
+                time.sleep(1)
+        time.sleep(STEP_SECONDS / 4)
+    if MODE == "wrong-size":
+        width = height = 16
+    if MODE == "crash-before-save":
+        die()
+    png(output, width * 4, height * 4, (90, 110, 140))
+    say(f"[I] save result image 0 to '{output}' (success) --- main.cpp:501")
+    say("[I] 1/1 images saved --- main.cpp:579")
+    if MODE == "crash-at-exit":
+        die()
+    return 0
+
+
+def die():
+    """Ends the way the real engine did when the driver aborted it: glibc's
+    message on stderr, then SIGABRT."""
+    sys.stdout.flush()
+    sys.stderr.write("corrupted double-linked list\n")
+    sys.stderr.flush()
+    signal.signal(signal.SIGABRT, signal.SIG_DFL)
+    os.abort()
+
+
+def video(args):
+    """-M vid_gen: one clip of --video-frames frames, through the stages the
+    pinned release prints at [I] level, with VAE tiles counted as steps."""
+    width = int(option(args, "--width", "-W", default="832"))
+    height = int(option(args, "--height", "-H", default="480"))
+    frames = int(option(args, "--video-frames", default="33"))
+    steps = int(option(args, "--steps", default="20"))
+    high = int(option(args, "--high-noise-steps", default="0")) if option(args, "--high-noise-diffusion-model") else 0
+    seed = int(option(args, "--seed", "-s", default="42"))
+    output = option(args, "--output", "-o", default="output.avi")
+    for image_option in ("--init-img", "-i", "--end-img"):
+        path = option(args, image_option)
+        if path is not None:
+            try:
+                png_size(path)
+            except (OSError, ValueError):
+                say(f"[E] load image from '{path}' failed --- main.cpp:880")
+                return 1
+    if MODE == "wrong-size":
+        width = height = 64
+    say("[I] loading tensors completed, taking 0.01s (read: 0.01s) --- model_loader.cpp:1437")
+    if not check_loras(args):
+        return 1
+    if option(args, "--init-img", "-i") is not None:
+        say("[I] IMG2VID --- video.cpp:939")
+        if "--vae-tiling" not in args and MODE in ("oom", "oom-once"):
+            say("[W] execution engine cannot make enough memory available on Vulkan0: need 9213.78 MB device --- execution_engine.cpp:944")
+            say("[E] wan_vae segment 1/1 (graph) failed during weight preparation --- execution_engine.cpp:595")
+            say("[E] failed to encode video conditioning frames --- video.cpp:984")
+            say("[E] generate failed --- main.cpp:1001")
+            return 1
+        tiles = 4  # the same total as the steps on purpose: the parser must tell them apart
+        for n in range(1, tiles + 1):
+            progress(n, tiles)
+        say("[I] encode_first_stage completed, taking 0.01s --- video.cpp:990")
+    if MODE == "fail":
+        say("[E] fake engine failure --- fake.cpp:1")
+        return 1
+    say(f"[I] generate_video {width}x{height}x{frames} --- video.cpp:1928")
+    if high:
+        for step in range(1, high + 1):
+            progress(step, high)
+            if MODE in ("hang", "hang-ignore-term"):
+                if MODE == "hang-ignore-term":
+                    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                while True:
+                    time.sleep(1)
+            time.sleep(STEP_SECONDS)
+        say(f"[I] sampling(high noise) completed, taking {high * STEP_SECONDS:.2f}s --- video.cpp:1987")
+    for step in range(1, steps + 1):
+        progress(step, steps)
+        time.sleep(STEP_SECONDS)
+    say(f"[I] sampling completed, taking {steps * STEP_SECONDS:.2f}s --- video.cpp:2028")
+    for n in range(1, 5):
+        progress(n, 4)
+    say("[I] decode_first_stage completed, taking 0.01s --- video.cpp:1294")
+    say(f"[I] generate_video completed in 0.10s --- video.cpp:2283")
+    if MODE == "crash-before-save":
+        die()
+    for frame in range(frames):
+        path = expand(output, frame)
+        shade = (seed * 7 + frame * 5) % 256
+        png(path, width, height, (shade, 255 - shade, 128))
+        say(f"[I] save result image {frame} to '{path}' (success) --- main.cpp:501")
+    say(f"[I] {frames}/{frames} images saved --- main.cpp:534")
+    if MODE == "error-exit0":
+        say("[E] fake error after saving --- fake.cpp:1")
+    if MODE == "crash-at-exit":
+        die()
+    return 0
+
+
+def main(args):
+    log = os.environ.get("FAKE_SD_CLI_LOG")
+    if log:
+        with open(log, "a") as out:
+            out.write(json.dumps(args) + "\n")
+
+    if "--version" in args:
+        release = "master-1000-0000000, commit 0000000" if MODE == "old-version" else "master-1106-532d2c1, commit 532d2c1"
+        say(f"stable-diffusion.cpp version {release}")
+        return 0
+    if "--help" in args or "-h" in args:
+        with open(os.path.join(ROOT, "tests", "data", "sd-cli-help.txt")) as help_text:
+            sys.stdout.write(help_text.read())
+        return 0
+    if "--list-devices" in args:
+        if MODE != "no-gpu":
+            say("Vulkan0\tFake GPU")
+        say("CPU\tFake CPU")
+        return 0
+
+    if option(args, "-M", "--mode") == "upscale":
+        return upscale(args)
+
+    for role in ("--model", "--diffusion-model", "--high-noise-diffusion-model", "--llm", "--t5xxl", "--vae", "--tae"):
+        path = option(args, role)
+        if path is not None and not os.path.isfile(path):
+            say(f"[E] cannot inspect model source '{path}': No such file or directory --- model_loader_files.cpp:25")
+            return 1
+    for i, arg in enumerate(args):
+        if arg in ("-r", "--ref-image") and i + 1 < len(args):
+            try:
+                png_size(args[i + 1])
+            except (OSError, ValueError):
+                say(f"[E] load image from '{args[i + 1]}' failed --- main.cpp:880")
+                return 1
+
+    if option(args, "-M", "--mode") == "vid_gen":
+        return video(args)
+
+    width = int(option(args, "--width", "-W", default="512"))
+    height = int(option(args, "--height", "-H", default="512"))
+    steps = int(option(args, "--steps", default="20"))
+    seed = int(option(args, "--seed", "-s", default="42"))
+    count = int(option(args, "--batch-count", "-b", default="1"))
+    output = option(args, "--output", "-o", default="output.png")
+    preview_path = option(args, "--preview-path") if option(args, "--preview") not in (None, "none") else None
+    interval = int(option(args, "--preview-interval", default="1"))
+    init_image = option(args, "--init-img", "-i")
+    if init_image is not None:
+        try:
+            png_size(init_image)
+        except (OSError, ValueError):
+            say(f"[E] load image from '{init_image}' failed --- main.cpp:880")
+            return 1
+    if MODE == "wrong-size":
+        width = height = 64
+
+    if MODE == "oom" or (MODE == "oom-once" and "--vae-tiling" not in args):
+        say("[W] model manager memory on Vulkan0: reported free 2048.00 MB --- model_manager.cpp:1")
+        say("[E] execution engine cannot make enough memory available on Vulkan0 --- execution_engine.cpp:595")
+        return 1
+    if MODE == "fail":
+        say("[E] fake engine failure --- fake.cpp:1")
+        return 1
+
+    say("[I] loading tensors completed, taking 0.01s (read: 0.01s) --- model_loader.cpp:1437")
+    if not check_loras(args):
+        return 1
+    if init_image is not None:
+        # sd-cli computes this in single precision; float32 rounding is
+        # mirrored through struct.
+        strength = struct.unpack("f", struct.pack("f", float(option(args, "--strength", default="0.75"))))[0]
+        t_enc = int(struct.unpack("f", struct.pack("f", steps * strength))[0])
+        say(f"[I] target t_enc is {t_enc} steps --- image.cpp:245")
+        # With tiling, encoding the source prints tile progress in the same
+        # format as sampling steps. The count here is the sampling count on
+        # purpose: the worst case for telling them apart.
+        if "--vae-tiling" in args:
+            for n in range(1, t_enc + 2):
+                progress(n, t_enc + 1)
+        say("[I] encode_first_stage completed, taking 0.01s --- image.cpp:509")
+        steps = t_enc + 1
+    previews = 0
+    for image in range(count):
+        say(f"[I] generating image: {image + 1}/{count} - seed {seed + image} --- image.cpp:1005")
+        for step in range(1, steps + 1):
+            if MODE == "hang-ignore-term":
+                signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            progress(step, steps)
+            if preview_path and step % interval == 0:
+                path = preview_path.replace("%03d", f"{previews:03d}")
+                png(path, max(1, width // 8), max(1, height // 8), (40 * image % 256, 80, 120))
+                previews += 1
+            if MODE in ("hang", "hang-ignore-term"):
+                while True:
+                    time.sleep(1)
+            time.sleep(STEP_SECONDS)
+        say(f"[I] sampling completed, taking {steps * STEP_SECONDS:.2f}s --- image.cpp:1038")
+    for image in range(count):
+        say(f"[I] latent {image + 1} decoded, taking 0.01s --- image.cpp:755")
+    if MODE == "crash-before-save":
+        die()
+    for image in range(count):
+        path = expand(output, image)
+        value = (seed + image) * 2654435761 % 2**24
+        png(path, width, height, (value >> 16, (value >> 8) & 255, value & 255))
+        say(f"[I] save result image {image} to '{path}' (success) --- main.cpp:501")
+    say(f"[I] {count}/{count} images saved --- main.cpp:534")
+    if MODE == "error-exit0":
+        say("[E] fake error after saving --- fake.cpp:1")
+    if MODE == "crash-at-exit":
+        die()
+    return 0
+
+
+if __name__ == "__main__":
+    # Like sd-cli, die at once on Ctrl+C rather than unwind through Python's
+    # KeyboardInterrupt, so tests see the engine end the way the real one does.
+    signal.signal(signal.SIGINT, signal.SIG_DFL)
+    sys.exit(main(sys.argv[1:]))

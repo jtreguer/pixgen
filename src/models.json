@@ -1,0 +1,375 @@
+{
+  "_comment": "pixgen's model catalogue (docs/technical.md section 3, docs/models.md). A model or LoRA is added only with its licence and class recorded here and a measurement in docs/models.md; gated models stay out. Files live in <models>/<folder>/<name>; a 'shared' file is also looked for at the same folder and name in limgen's models folder (by path, whether or not limgen's own catalogue lists it), and used from there when pixgen has no copy of its own; a 'derive' file is made from another file instead of downloaded. minFreeMiB: video memory free; minFreeRamMiB: MemAvailable, both as measured on the reference machine (docs/models.md section 5).",
+  "engine": "master-1106-532d2c1",
+  "files": {
+    "adirik-pxart4": {
+      "folder": "loras",
+      "name": "adirik-pxart4.safetensors",
+      "bytes": 369644416,
+      "sha256": "eec52255dd0611861def82a2a7c8b0439a4b0748a77ca55802a097013176564a",
+      "url": "https://huggingface.co/adirik/pixel-art-lora-flux.2-klein-4B/resolve/cb04fb378e80efc7be0450457714a50292f011d1/pixelart_lora.safetensors",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/adirik/pixel-art-lora-flux.2-klein-4B"
+    },
+    "flux2-klein-4b-q8_0": {
+      "folder": "flux2-klein-4b",
+      "name": "flux-2-klein-4b-Q8_0.gguf",
+      "bytes": 4300629440,
+      "sha256": "0bba6951258ec8f92d51114a8fa13e66828297bfff58a738f52729b3ef66fa28",
+      "url": "https://huggingface.co/leejet/FLUX.2-klein-4B-GGUF/resolve/3b1f5a9dc3abb32238b053aeb3d823c30afdacbd/flux-2-klein-4b-Q8_0.gguf",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B",
+      "shared": true
+    },
+    "flux2-klein-base-4b-q8_0": {
+      "folder": "flux2-klein-base-4b",
+      "name": "flux-2-klein-base-4b-Q8_0.gguf",
+      "bytes": 4300629440,
+      "sha256": "197fbc64147d4f0a0ddf4c9e667b05a3790a73ed12f92d391f0f4d286ee30fe8",
+      "url": "https://huggingface.co/leejet/FLUX.2-klein-base-4B-GGUF/resolve/d12671125306ca6b5f6db1b33ed4c80c8511a53f/flux-2-klein-base-4b-Q8_0.gguf",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/black-forest-labs/FLUX.2-klein-base-4B"
+    },
+    "flux2-vae": {
+      "folder": "flux2-klein-4b",
+      "name": "flux2-vae.safetensors",
+      "bytes": 336211292,
+      "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3",
+      "url": "https://huggingface.co/Comfy-Org/flux2-klein-4B/resolve/5b3abca5c0dc1ecd4eaf3340868d09063fc1c965/split_files/vae/flux2-vae.safetensors",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B",
+      "shared": true
+    },
+    "lightx2v-i2v-4step-high": {
+      "folder": "loras",
+      "name": "lightx2v-i2v-4step-high.safetensors",
+      "bytes": 1226977424,
+      "sha256": "d176c808d6fc461999b68e321efcb7501b20b8c3797523ed0df14f7d1deff11e",
+      "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/lightx2v/Wan2.2-Lightning"
+    },
+    "lightx2v-i2v-4step-low": {
+      "folder": "loras",
+      "name": "lightx2v-i2v-4step-low.safetensors",
+      "bytes": 1226977424,
+      "sha256": "024f21de095bc8fad9809ded3e9e49a2e170dcf27075da8145ba7d60d8aab7f9",
+      "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/lightx2v/Wan2.2-Lightning"
+    },
+    "limbicnation-pixel-art-comfyui": {
+      "folder": "loras",
+      "name": "limbicnation-pixel-art-comfyui.safetensors",
+      "bytes": 325276656,
+      "sha256": "24e938f510f5dd0c890ac8b1078f4abb87a50c9c053b2e85c44821c0f30011ad",
+      "url": "https://huggingface.co/Limbicnation/pixel-art-lora/resolve/0ac8e5c3400af68228811edc324721e25fc26777/pytorch_lora_weights.comfyui.safetensors",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/Limbicnation/pixel-art-lora"
+    },
+    "limbicnation-pixel-art-flux2": {
+      "folder": "loras",
+      "name": "limbicnation-pixel-art-flux2.safetensors",
+      "bytes": 325276512,
+      "sha256": "0c04bcd8a81914462b66c86962fa87eb6bafdd4af0a186e5d6ae993b48573afd",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/Limbicnation/pixel-art-lora",
+      "derive": {
+        "from": "limbicnation-pixel-art-comfyui",
+        "transform": "rename-flux2-lora"
+      }
+    },
+    "qwen3-4b-q8_0": {
+      "folder": "qwen3-4b",
+      "name": "Qwen3-4B-Q8_0.gguf",
+      "bytes": 4280405792,
+      "sha256": "eed555233267a33c7e8ee31682762cc7751b3f6d224039086e0e846f05fffa5d",
+      "url": "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q8_0.gguf",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/Qwen/Qwen3-4B",
+      "shared": true
+    },
+    "svntax-4walk-v1": {
+      "folder": "loras",
+      "name": "svntax-4walk-v1.safetensors",
+      "bytes": 92426736,
+      "sha256": "a968c042c2443bf6bfed41ce833a0e06bf5bbb7961ac40b88fb7257a940ae54e",
+      "url": "https://huggingface.co/svntax-dev/pixel_spritesheet_4walk_small_lora_v1/resolve/cb8bffe5b9b92e656e31e7f940ec4a38047d6a88/pixel_4walk_small_flux2_klein_base_4b_v1.safetensors",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/svntax-dev/pixel_spritesheet_4walk_small_lora_v1"
+    },
+    "taef2": {
+      "folder": "flux2-klein-4b",
+      "name": "taef2.safetensors",
+      "bytes": 10723524,
+      "sha256": "701d31c0ecbef3b609fe236e2e3a65ffb17f3a94237acdd771e8ea3194df557a",
+      "url": "https://huggingface.co/madebyollin/taef2/resolve/bd244ebfe4398c84fbf312a2f1c868c676b500e3/taef2.safetensors",
+      "licence": "MIT",
+      "source": "https://huggingface.co/madebyollin/taef2",
+      "shared": true
+    },
+    "umt5-xxl-q4_k_m": {
+      "folder": "umt5-xxl",
+      "name": "umt5-xxl-encoder-Q4_K_M.gguf",
+      "bytes": 3655145312,
+      "sha256": "17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40",
+      "url": "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q4_K_M.gguf",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/google/umt5-xxl"
+    },
+    "wan-pixel-walk-high": {
+      "folder": "loras",
+      "name": "wan-pixel-walk-high.safetensors",
+      "bytes": 153453624,
+      "sha256": "16f623f5513d30d665c29f47fb74685dce37413423e0e05a0b7fb6cacbe83b2f",
+      "url": "https://huggingface.co/theamusing/wan2.2_pixel_walk_lora/resolve/306a0d549da139e287b7cdb6d53bc5fc91cb68af/pixel_walk_lora_v1_high_noise.safetensors",
+      "licence": "MIT",
+      "source": "https://huggingface.co/theamusing/wan2.2_pixel_walk_lora"
+    },
+    "wan-pixel-walk-low": {
+      "folder": "loras",
+      "name": "wan-pixel-walk-low.safetensors",
+      "bytes": 153453624,
+      "sha256": "e83e0d540c3002edf7c97b7a4312dd3fc0af35458978b2dad65883c4e9e6a4f5",
+      "url": "https://huggingface.co/theamusing/wan2.2_pixel_walk_lora/resolve/306a0d549da139e287b7cdb6d53bc5fc91cb68af/pixel_walk_lora_v1_low_noise.safetensors",
+      "licence": "MIT",
+      "source": "https://huggingface.co/theamusing/wan2.2_pixel_walk_lora"
+    },
+    "wan21-vae": {
+      "folder": "wan22-i2v-a14b",
+      "name": "wan_2.1_vae.safetensors",
+      "bytes": 253815318,
+      "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b",
+      "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/d6258323e18f14c60d37899da97ca555f3118259/split_files/vae/wan_2.1_vae.safetensors",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/Wan-AI/Wan2.1-I2V-14B-480P"
+    },
+    "wan22-i2v-a14b-high-q3_k_m": {
+      "folder": "wan22-i2v-a14b",
+      "name": "Wan2.2-I2V-A14B-HighNoise-Q3_K_M.gguf",
+      "bytes": 7176106496,
+      "sha256": "ac3a72d74330e030fe2ded047b0ef9afc21dd90afc4f300c7aa79e1b0f9dd940",
+      "url": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q3_K_M.gguf",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B"
+    },
+    "wan22-i2v-a14b-low-q3_k_m": {
+      "folder": "wan22-i2v-a14b",
+      "name": "Wan2.2-I2V-A14B-LowNoise-Q3_K_M.gguf",
+      "bytes": 7176106496,
+      "sha256": "4472e4e30a9729da0e0de36c708c45344a70799d431b17371b0c513d20a1351b",
+      "url": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/LowNoise/Wan2.2-I2V-A14B-LowNoise-Q3_K_M.gguf",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/Wan-AI/Wan2.2-I2V-A14B"
+    }
+  },
+  "models": [
+    {
+      "id": "flux2-klein-4b",
+      "name": "FLUX.2 klein 4B",
+      "publisher": "Black Forest Labs",
+      "kind": "image",
+      "default": true,
+      "licence": {
+        "id": "Apache-2.0",
+        "class": "sellable",
+        "summary": "Free for any use, including selling what it makes; keep the licence notice with the weights.",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      },
+      "native": [
+        512,
+        512
+      ],
+      "steps": 4,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "levels": [
+        {
+          "id": "q8_0",
+          "minFreeMiB": 5000,
+          "minFreeRamMiB": 9000,
+          "files": {
+            "diffusion-model": "flux2-klein-4b-q8_0",
+            "llm": "qwen3-4b-q8_0",
+            "vae": "flux2-vae",
+            "tae": "taef2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "flux2-klein-base-4b",
+      "name": "FLUX.2 klein base 4B",
+      "publisher": "Black Forest Labs",
+      "kind": "image",
+      "licence": {
+        "id": "Apache-2.0",
+        "class": "sellable",
+        "summary": "Free for any use, including selling what it makes; keep the licence notice with the weights.",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      },
+      "native": [
+        512,
+        512
+      ],
+      "steps": 20,
+      "cfg": 4.0,
+      "sampler": "euler",
+      "levels": [
+        {
+          "id": "q8_0",
+          "minFreeMiB": 5000,
+          "minFreeRamMiB": 9000,
+          "files": {
+            "diffusion-model": "flux2-klein-base-4b-q8_0",
+            "llm": "qwen3-4b-q8_0",
+            "vae": "flux2-vae",
+            "tae": "taef2"
+          }
+        }
+      ]
+    },
+    {
+      "id": "wan22-i2v-a14b",
+      "name": "Wan 2.2 I2V A14B",
+      "publisher": "Wan-AI (Alibaba)",
+      "kind": "video",
+      "default": true,
+      "licence": {
+        "id": "Apache-2.0",
+        "class": "sellable",
+        "summary": "Free for any use, including selling what it makes; keep the licence notice with the weights.",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      },
+      "native": [
+        384,
+        384
+      ],
+      "steps": 4,
+      "cfg": 1.0,
+      "sampler": "euler",
+      "frames": 33,
+      "highNoiseSteps": 4,
+      "highNoiseCfg": 1.0,
+      "flowShift": 3.0,
+      "levels": [
+        {
+          "id": "q3_k_m",
+          "minFreeMiB": 6000,
+          "minFreeRamMiB": 18000,
+          "files": {
+            "diffusion-model": "wan22-i2v-a14b-low-q3_k_m",
+            "high-noise-diffusion-model": "wan22-i2v-a14b-high-q3_k_m",
+            "t5xxl": "umt5-xxl-q4_k_m",
+            "vae": "wan21-vae"
+          }
+        }
+      ]
+    }
+  ],
+  "loras": [
+    {
+      "id": "adirik-pixel-art",
+      "name": "Pixel Art LoRA (PXART4)",
+      "publisher": "adirik",
+      "licence": {
+        "id": "Apache-2.0",
+        "class": "sellable",
+        "summary": "Free for any use, including selling what it makes; keep the licence notice with the weights.",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      },
+      "bases": [
+        "flux2-klein-4b",
+        "flux2-klein-base-4b"
+      ],
+      "files": {
+        "lora": "adirik-pxart4"
+      },
+      "strength": 1.0,
+      "trigger": "PXART4",
+      "default": true,
+      "note": "The most even blocks and the steadiest background in P0; works on both klein models."
+    },
+    {
+      "id": "limbicnation-pixel-art",
+      "name": "Pixel Art Sprite LoRA",
+      "publisher": "Limbicnation",
+      "licence": {
+        "id": "Apache-2.0",
+        "class": "sellable",
+        "summary": "Free for any use, including selling what it makes; keep the licence notice with the weights.",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      },
+      "bases": [
+        "flux2-klein-4b"
+      ],
+      "files": {
+        "lora": "limbicnation-pixel-art-flux2"
+      },
+      "strength": 0.85,
+      "trigger": "pixel art sprite",
+      "note": "Finer blocks than adirik's. Its tensors are renamed so the engine applies all of them (P0); distilled klein only."
+    },
+    {
+      "id": "svntax-walk-sheet",
+      "name": "Pixel spritesheet 4walk small",
+      "publisher": "svntax-dev",
+      "licence": {
+        "id": "Apache-2.0",
+        "class": "sellable",
+        "summary": "Free for any use, including selling what it makes; keep the licence notice with the weights.",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      },
+      "bases": [
+        "flux2-klein-base-4b"
+      ],
+      "files": {
+        "lora": "svntax-4walk-v1"
+      },
+      "strength": 1.0,
+      "note": "A 4x4 walk sheet of 32x32 characters at 512x512 for a character described in words; klein base only. Trained on sheets based on a CC BY 4.0 template by George Bailey."
+    },
+    {
+      "id": "lightx2v-4step",
+      "name": "Wan 2.2 I2V Lightning 4-step",
+      "publisher": "lightx2v (Comfy-Org repackage)",
+      "licence": {
+        "id": "Apache-2.0",
+        "class": "sellable",
+        "summary": "Free for any use, including selling what it makes; keep the licence notice with the weights.",
+        "url": "https://www.apache.org/licenses/LICENSE-2.0"
+      },
+      "bases": [
+        "wan22-i2v-a14b"
+      ],
+      "files": {
+        "high": "lightx2v-i2v-4step-high",
+        "low": "lightx2v-i2v-4step-low"
+      },
+      "strength": 1.0,
+      "default": true,
+      "note": "4+4 steps at cfg 1 on both experts: the settings P0 chose."
+    },
+    {
+      "id": "wan-pixel-walk",
+      "name": "Wan 2.2 pixel walk",
+      "publisher": "theamusing",
+      "licence": {
+        "id": "MIT",
+        "class": "sellable",
+        "summary": "Free for any use, including selling what it makes; keep the licence notice with the weights.",
+        "url": "https://opensource.org/license/mit"
+      },
+      "bases": [
+        "wan22-i2v-a14b"
+      ],
+      "files": {
+        "high": "wan-pixel-walk-high",
+        "low": "wan-pixel-walk-low"
+      },
+      "strength": 0.8,
+      "trigger": "pix3lwalk, side view character walk animation",
+      "note": "Added little to a side-view walk in P0; an option, off by default."
+    }
+  ]
+}

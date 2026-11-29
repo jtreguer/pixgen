@@ -21,7 +21,8 @@ Design written (step 0). P0, the engine spike, is done: results and the
 decisions they led to are in `docs/models.md` section 5 (animation runs
 locally, so P5 stays in the plan). P1, the finish (`src/pixel/`,
 `src/finish.cpp`) with `pixgen pixelate` and `pixgen palette`, is done.
-P2 is next.
+P2, the engine layer (references, LoRAs, video, shared and derived model
+files) with `pixgen doctor` and `pixgen models`, is done. P3 is next.
 
 | # | Deliverable |
 |---|---|
@@ -78,8 +79,10 @@ tests/bench-tools.sh [name]           # tests for the scripts above; no GPU, no 
 
 The engine is limgen's: `bin/build-engine` in the limgen checkout builds
 `sd-cli` at the pinned release into `<limgen>/build/engine/<backend>/bin/`.
-`PIXGEN_SD_CLI` names another build; `LIMGEN_DIR` says where the limgen
-checkout is (default `~/Work/dev/limgen`).
+The bench scripts find it through `LIMGEN_DIR` (the limgen checkout,
+default `~/Work/dev/limgen`) or `PIXGEN_SD_CLI`; the app looks in limgen's
+engine packages (`/usr/lib/limgen`), or in `PIXGEN_ENGINE_DIR`,
+`LIMGEN_ENGINE_DIR` or `PIXGEN_SD_CLI` (section 7 of `docs/technical.md`).
 
 These exist from P1 on:
 
@@ -88,7 +91,13 @@ bin/build      # qmake6 + make into build/pixgen
 bin/test       # builds, runs the Qt tests offscreen (CLI tests through PIXGEN_BINARY), then tests/bench-tools.sh
 build/pixgen pixelate <image or folder>... [--size N] [--pick N] [--preview K] [--json]
 build/pixgen palette <file, colours or images> [--output FILE.gpl]
+build/pixgen doctor [--json]                     # engine, GPU, memory, installed models
+build/pixgen models [list | pull ID --yes]       # models and LoRAs with their licences
 ```
+
+On a machine without limgen's engine package, point pixgen at limgen's
+development builds: `PIXGEN_ENGINE_DIR=~/Work/dev/limgen/build/engine`.
+`PIXGEN_SD_CLI=bin/fake-sd-cli` works without a GPU.
 
 `bin/install` comes with packaging (P7).
 

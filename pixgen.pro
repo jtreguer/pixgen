@@ -1,4 +1,4 @@
-QT += core gui
+QT += core gui network concurrent
 
 CONFIG += c++17 release
 TARGET = pixgen
@@ -7,6 +7,15 @@ TEMPLATE = app
 INCLUDEPATH += src
 
 HEADERS += \
+    src/catalogue.h \
+    src/clisupport.h \
+    src/config.h \
+    src/engine.h \
+    src/hardware.h \
+    src/lorafile.h \
+    src/modelstore.h \
+    src/progress.h \
+    src/sdcppengine.h \
     src/cli.h \
     src/finish.h \
     src/pixel/cycle.h \
@@ -20,6 +29,14 @@ HEADERS += \
 SOURCES += \
     src/main.cpp \
     src/cli.cpp \
+    src/catalogue.cpp \
+    src/climodels.cpp \
+    src/config.cpp \
+    src/hardware.cpp \
+    src/lorafile.cpp \
+    src/modelstore.cpp \
+    src/progress.cpp \
+    src/sdcppengine.cpp \
     src/finish.cpp \
     src/pixel/cycle.cpp \
     src/pixel/grid.cpp \
@@ -28,3 +45,5 @@ SOURCES += \
     src/pixel/palette.cpp \
     src/pixel/sheet.cpp \
     src/pixel/temporal.cpp
+
+RESOURCES += src/resources.qrc

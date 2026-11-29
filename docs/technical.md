@@ -6,7 +6,8 @@ from limgen (`~/Work/dev/limgen`, `docs/technical.md` there); where this
 document says "as in limgen", limgen's document is the reference.
 
 Status: written at step 0, corrected by P0's measurements (sections 4 and
-6). P1 built the finish (section 5) and its two commands (section 9).
+6). P1 built the finish (section 5) and its two commands; P2 the engine
+layer (sections 3 and 4) and `doctor` and `models` (section 9).
 
 ## 1. Stack
 
@@ -26,7 +27,9 @@ Status: written at step 0, corrected by P0's measurements (sections 4 and
 pixgen.pro
 bin/build  bin/test  bin/install  bin/fake-sd-cli      as in limgen
 src/main.cpp            app setup; `pixgen open` starts the window
-src/cli.{h,cpp}         every headless command (section 9)
+src/cli.{h,cpp}         the dispatcher and pixelate, palette (section 9)
+src/climodels.cpp       doctor and models
+src/clisupport.h        what the commands share: exit codes, printing, the option parser
 src/backend.{h,cpp}     window state for QML
 src/pixel/grid.{h,cpp}      fixed-factor reduction, grid detection (pure)
 src/pixel/key.{h,cpp}       background keying and alpha threshold (pure)
@@ -38,7 +41,8 @@ src/pixel/sheet.{h,cpp}     packing, slicing, atlas JSON (pure)
 src/finish.{h,cpp}      a finish recipe applied to raw images, built from the pixel modules
 src/prompt.{h,cpp}      prompt building: description, sprite words, key colour, LoRA tags (pure)
 src/catalogue.{h,cpp}   models and LoRAs with licences, from src/models.json   (from limgen, extended)
-src/modelstore.{h,cpp}  downloads, checksums, shared files from limgen         (from limgen, extended)
+src/modelstore.{h,cpp}  downloads, checksums, shared and derived files          (from limgen, extended)
+src/lorafile.{h,cpp}    safetensors headers and the LoRA tensor rename (pure)
 src/hardware.{h,cpp}    GPU, backend, video memory, system RAM                 (from limgen, extended)
 src/engine.h            Engine, its request and its errors                     (from limgen, extended)
 src/sdcppengine.{h,cpp} Engine over sd-cli                                     (from limgen, extended)
@@ -51,7 +55,8 @@ src/*.qml               the window
 src/models.json         the catalogue, compiled in
 src/templates/          pose templates drawn for pixgen (CC0)
 src/i18n/<code>.json
-tests/pixgen_tests.{pro,cpp}  tests/bench-tools.sh  tests/data/
+tests/main.cpp  tests/pixgen_tests.{pro,cpp} (P1)  tests/engine_tests.cpp (P2)
+tests/bench-tools.sh  tests/data/
 bench/                  P0 spike: file list, fetch, run, test sprites
 ```
 
@@ -74,10 +79,15 @@ Copied with their tests, then changed where this section says. limgen's
   entry kind (file, base model id, licence class, default strength, trigger
   words, and for Wan which expert it goes to); a `minFreeRamMiB` next to
   `minFreeMiB` for each level; a `shared` mark on files limgen also lists.
-- **ModelStore.** Before downloading a `shared` file, look in limgen's
-  model folder (`LIMGEN_MODELS` or `$XDG_DATA_HOME/limgen/models`) and use
-  the file there when size and checksum match. pixgen never writes into
-  limgen's folder. A LoRA whose catalogue entry says `rename: flux2` is
+- **ModelStore.** A `shared` file is looked for at the same folder and name
+  in limgen's model folder (`LIMGEN_MODELS` or
+  `$XDG_DATA_HOME/limgen/models`) and used from there when pixgen has no
+  copy of its own; lookups compare sizes only, since hashing gigabytes on
+  every lookup is too slow. `pixgen doctor --verify` checks contents, and
+  `pixgen models pull <id> --verify` downloads again whatever fails, into
+  pixgen's own folder, whose copy then comes first. pixgen never writes
+  into limgen's folder. The first step of a pull runs from the event loop,
+  so a failure at once is reported rather than lost. A LoRA whose catalogue entry says `rename: flux2` is
   rewritten after its checksum is verified, as `bench/rename-lora` does
   (tensor names only, bytes unchanged), into a second file whose checksum
   the catalogue also records; the downloaded original is kept for the
@@ -158,9 +168,12 @@ clip with the weights in the page cache, 130 s cold.
   under two seconds (`tests/data/sd-cli-wan-vae-oom-no-tiling.log`).
 - No `--offload-to-cpu`: the engine's own placement ran every clip within
   7.6 GB of video memory.
-- The pinned release prints `(N / M) LoRA tensors have been applied` only
-  for low-noise LoRAs; a high-noise LoRA is checked through its
-  `init from ... prefix = 'lora.model.high_noise_'` line.
+- Every LoRA asked for must have its `[I] load <file> using safetensors
+  format` line, and every one the engine counts (image and low-noise LoRAs)
+  a full `(N / N) LoRA tensors have been applied` line; otherwise the run
+  fails. The pinned release prints no count for a high-noise LoRA, and for a
+  LoRA file it cannot find it only warns (`can not found lora`) and draws
+  without it (`tests/data/sd-cli-klein-missing-lora.log`).
 
 - The start image is the sprite on the key colour, enlarged by a whole
   factor with nearest neighbour to about 384 px a side, padded to a multiple
@@ -281,8 +294,9 @@ see between flat patches.
   at Q3_K_M is about 14.4 GB of experts, 3.7 GB of text encoder (umt5-xxl at
   Q4_K_M) and 0.25 GB of VAE. In P0 a clip took `MemAvailable` from 22 to
   23 GB down to about 4 GB, so the level's `minFreeRamMiB` is 18000; below
-  it pixgen refuses with exit 3 and the figures. A klein job needs about
-  15 GB of its own and never runs beside a Wan job.
+  it pixgen refuses with exit 3 and the figures. A klein job takes up
+  to about 9 GB of `MemAvailable` (its level's `minFreeRamMiB` is 9000) and
+  never runs beside a Wan job.
 - Weight pages are memory-mapped and count in the engine's resident size
   (38 GB for a Wan run), so resident size is no guide; `MemAvailable` is.
 
@@ -290,14 +304,16 @@ see between flat patches.
 
 | Path | Contents |
 |---|---|
-| `~/.config/pixgen/config.json` | chosen model, LoRAs, sizes, palette, finish defaults, engine backend |
-| `~/.local/share/pixgen/models/<folder>/` | downloaded files (`PIXGEN_MODELS` overrides); shared files are read from limgen's folder instead |
+| `~/.config/pixgen/config.json` | `engine`, the backend whose build runs (P2); later the chosen model, LoRAs, sizes, palette and finish defaults |
+| `~/.local/share/pixgen/models/<folder>/` | downloaded and derived files (`PIXGEN_MODELS` overrides); `<file>.part` while downloading or deriving |
+| `~/.local/share/pixgen/models/.download.lock` | held while a pull runs, so two pixgen processes never write the same file |
+| `~/.local/share/limgen/models/<folder>/` | read only: shared files are used from here when present at the right size (`LIMGEN_MODELS` overrides) |
 | `~/.local/share/pixgen/library/<yyyy-mm>/<id>.png` and `.json` | raw images, sprites, sheets, cycle frames, with sidecars |
 | `~/.local/share/pixgen/characters/<id>.json` | characters |
 | `~/.local/share/pixgen/palettes/` | the user's saved palettes (`.gpl`) |
 | `~/.local/state/pixgen/bench.json` | measured timings, for estimates |
 | `~/.cache/pixgen/job-<random>/` | a running job's files; removed after |
-| `/usr/lib/limgen/<backend>/sd-cli` | the engine, from limgen's engine packages |
+| `/usr/lib/limgen/<backend>/sd-cli` | the engine, from limgen's engine packages; `PIXGEN_ENGINE_DIR` or `LIMGEN_ENGINE_DIR` name another folder of `<backend>/sd-cli` or `<backend>/bin/sd-cli` (limgen's development builds), and `PIXGEN_SD_CLI` one program |
 
 All honour the XDG variables.
 
@@ -350,12 +366,24 @@ pixgen palette <palette file, colours, or images>... [--colors N] [--output FILE
 - `pixgen palette` prints a palette file or list, converts it with
   `--output`, or extracts one from images after finishing them, so the
   palette is the sprite's.
+- `pixgen doctor` (P2) probes the engine (version must be the pin, a GPU
+  device must be listed), reads free video memory and `MemAvailable`, and
+  reports every model level and LoRA as installed or not, and runnable here
+  or not, with what to do. Exit 0 when the default image model can run,
+  3 otherwise. `--verify` also checks every file's SHA-256.
+- `pixgen models` lists models (kind, licence and class, levels, size to
+  download, whether each runs here) and LoRAs (bases, strength, trigger,
+  licence and class). `pixgen models pull <id>` fetches a model's level and
+  the LoRAs used by default with it, or one LoRA, after printing each
+  licence, every file and the space it takes; without `--yes` it asks, and
+  without a terminal it refuses (exit 2). Derived files are made after the
+  downloads. Ctrl+C pauses (exit 130); the same command resumes.
 
 Planned:
 
 | Command | Milestone |
 |---|---|
-| `pixgen doctor`, `pixgen models [install|remove] ...` | P2 |
+| `pixgen doctor [--verify] [--engine B]`, `pixgen models [list | pull ID [--level L] [--yes]]` | P2, built |
 | `pixgen sprite "<description>" --size N [--palette P] [--count N]` | P3 |
 | `pixgen refinish <id> [--palette P] [--factor N] ...` | P3 |
 | `pixgen character new <id> --name NAME`, `pixgen pose`, `pixgen sheet` | P4 |
@@ -374,16 +402,26 @@ of its own. Desktop file, icon, translations as in limgen.
 ## 11. Testing
 
 - `bin/test` builds and runs the Qt tests offscreen, then
-  `tests/bench-tools.sh`.
+  `tests/bench-tools.sh`. `tests/main.cpp` runs both test classes
+  (`PixgenTests` for P1, `EngineTests` for P2); `bin/test <name>` runs one
+  test from whichever class has it.
 - Pixel modules: tests on small images drawn in code (a 4x4 checker
   enlarged 8x with noise added, a figure on magenta with a white enclosed
   gap, a two-frame flicker case, a synthetic walk with a known period).
 - `sd-cli` arguments and progress parsing against captured real output from
   P0 (`tests/data/`).
-- `bin/fake-sd-cli` from limgen, extended for `-r`, LoRA tags and
-  `-M vid_gen` (numbered frame PNGs of the requested size).
-- Overrides as in limgen with `PIXGEN_*` names, so no test reads the real
-  library or downloads anything.
+- `bin/fake-sd-cli` from limgen, extended: reference images must be PNGs,
+  LoRA tags must name files in `--lora-model-dir` and print the engine's
+  applied-tensor lines (`FAKE_SD_CLI_MODE=lora-partial` prints 86 of 172),
+  and `-M vid_gen` prints the real stage lines (encode tiles with the same
+  total as the steps, on purpose) and writes numbered frames.
+- Downloads go to an HTTP server inside the test, through a network manager
+  that refuses every other host (from limgen's tests); the commands run as
+  child processes with `PIXGEN_DOWNLOAD_BASE` pointing at it.
+- Overrides with `PIXGEN_*` names point every path at temporary folders:
+  `PIXGEN_SD_CLI`, `PIXGEN_ENGINE_DIR`, `PIXGEN_MODELS`, `LIMGEN_MODELS`,
+  `PIXGEN_CATALOGUE`, `PIXGEN_DOWNLOAD_BASE`, `PIXGEN_NVIDIA_SMI`,
+  `PIXGEN_DRM_ROOT`, `PIXGEN_MEMINFO`, `XDG_CONFIG_HOME`.
 - Real engine runs are manual and recorded in `models.md`.
 
 ## 12. Milestones
@@ -392,7 +430,7 @@ of its own. Desktop file, icon, translations as in limgen.
 |---|---|
 | P0 | Spike, no app code. Measure on the reference card: Limbicnation and adirik LoRA strength sweeps in `sd-cli`; the svntax sheet LoRA on klein base and distilled; klein with character and pose references; Wan 2.2 I2V A14B Q3_K_M at 384x384 and 33 frames (time, peak video memory, peak RAM), with and without lightx2v, with the walk LoRA, with start = end; TI2V 5B on the same sprite. Capture `--help`, image, edit and video progress output into `tests/data/`. Write the results and the chosen defaults into `models.md`. |
 | P1 | Done: `pixgen.pro`, `bin/build`, `bin/test`; the pixel modules (`src/pixel/`), Finish; `pixgen pixelate`, `pixgen palette`. Tried on P0's raw images and clips. |
-| P2 | Engine layer from limgen, extended (section 3); `pixgen doctor`, `pixgen models`. |
+| P2 | Done: engine layer from limgen, extended (section 3): references, LoRAs, video, the LoRA check, shared and derived files, system memory; `pixgen doctor`, `pixgen models [list|pull]`. Checked against the real engine (`models.md` section 5). |
 | P3 | Prompt, Job, Library; `pixgen sprite`, `pixgen refinish`. |
 | P4 | Character, pose templates, sheets; `pixgen character`, `pixgen pose`, `pixgen sheet`. |
 | P5 | Video jobs, cycles; `pixgen animate`. Only if P0 shows the video model runs here. |

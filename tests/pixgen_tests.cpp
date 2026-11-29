@@ -1716,5 +1716,5 @@ private slots:
     }
 };
 
-QTEST_GUILESS_MAIN(PixgenTests)
+QObject *makePixgenTests() { return new PixgenTests; }
 #include "pixgen_tests.moc"

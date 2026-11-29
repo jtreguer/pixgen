@@ -7,7 +7,8 @@ models.md` and `research_notes/`; this document keeps what was decided and
 what was measured.
 
 Status: P0 (the engine spike) done on 27 November 2026. Section 5 holds its
-results and the decisions they led to.
+results, the decisions they led to, the catalogue P2 built from them, and
+P2's check against the real engine.
 
 ## 1. Requirements
 
@@ -305,6 +306,53 @@ The other runs:
    (P1); a plain box reduction loses the outlines.
 7. **TI2V 5B and the Wan walk LoRA leave the default catalogue.** TI2V is
    out; the walk LoRA stays as an option.
+
+#### The catalogue (P2)
+
+`src/models.json` holds what P0 chose, with these limits for `pixgen doctor`
+and later jobs:
+
+| Model, level | Files | Free video memory | Available RAM |
+|---|---|---|---|
+| FLUX.2 klein 4B, q8_0 (default image) | Q8_0 weights, Qwen3-4B Q8_0, FLUX.2 VAE, taef2 | 5000 MiB | 9000 MiB |
+| FLUX.2 klein base 4B, q8_0 | Q8_0 weights and the same encoder, VAE and taef2 | 5000 MiB | 9000 MiB |
+| Wan 2.2 I2V A14B, q3_k_m (default video) | both Q3_K_M experts, umt5-xxl Q4_K_M, Wan 2.1 VAE | 6000 MiB | 18000 MiB |
+
+- Video memory: klein's 5000 MiB is limgen's L0 figure (every candidate ran
+  with 5.1 GB free on this engine and card); pixgen never ran klein with
+  less than 6.9 GB free. Wan's 6000 MiB comes from P2's real clip, which ran
+  with about 6.2 GB free (P0's clips all started with 7.1 GB free).
+- RAM: a klein run took up to 8.7 GB of `MemAvailable` in P0; a Wan clip
+  took 19.8 GB (3.7 GB of it from swap). 18000 lets a clip run with some
+  swapping on a 32 GB machine.
+- klein, its VAE, taef2 and the Qwen3-4B encoder are marked shared: they
+  are looked for at the same path in limgen's folder (limgen's own
+  catalogue lists the Q4 files; its benchmark put the Q8_0 ones there too)
+  and used from there when pixgen has no copy.
+- The klein Q4_0 level limgen uses is left out until P3 compares it with
+  Q8_0 for sprites.
+- The Limbicnation LoRA is downloaded as its ComfyUI file and renamed by
+  pixgen into `limbicnation-pixel-art-flux2.safetensors` (the transform is
+  `src/lorafile.cpp`; its output differs in bytes from P0's Python script,
+  whose header layout differs, and is checked by its own SHA-256).
+- Default LoRAs: adirik's for both klein models, lightx2v's pair for Wan.
+
+#### Real-engine check (P2)
+
+Run through `SdCppEngine` itself, not the bench scripts, on 28 November 2026:
+
+- An edit with klein 4B Q8_0, two references (the knight and the stride
+  template), `--increase-ref-index`, adirik's LoRA, two images, VAE tiling
+  on (so reference tiles and steps both count 4) and previews: 20 s; the
+  progress parser counted 4 steps per image and nothing else; both images
+  show the knight in the stride; 4 previews.
+- The renamed Limbicnation file from `pixgen models pull`: `(166 / 166)
+  LoRA tensors have been applied`.
+- A Wan clip of 17 frames at 384x384 with lightx2v on both experts, start
+  = end, tiling on: 73 s with 16.6 GB of RAM available (it swapped) and
+  about 6.2 GB of video memory free, stages
+  reported in order. It found a parser bug, now fixed and tested: the
+  closing line `generate_video completed in ...` was taken for a new start.
 
 #### Not measured in P0
 

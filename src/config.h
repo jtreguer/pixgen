@@ -1,0 +1,28 @@
+#pragma once
+
+#include <QJsonObject>
+#include <QString>
+
+// The user's choices that outlive a session, in ~/.config/pixgen/config.json
+// (docs/technical.md section 7). P2 has one: the engine build. Unknown keys
+// are kept, so a newer pixgen's settings survive an older one.
+class Config {
+public:
+    explicit Config(const QString &file = defaultFile());
+
+    // $XDG_CONFIG_HOME/pixgen/config.json.
+    static QString defaultFile();
+    QString file() const { return m_file; }
+
+    // The engine build in use, by backend ("vulkan", "cuda"); empty for the
+    // first one installed.
+    QString engine() const { return m_values.value("engine").toString(); }
+    void setEngine(const QString &backend) { m_values.insert("engine", backend); }
+
+    // Written beside the file and renamed into place.
+    bool save(QString *error = nullptr) const;
+
+private:
+    QString m_file;
+    QJsonObject m_values;
+};

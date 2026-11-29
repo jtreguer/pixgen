@@ -11,3 +11,4 @@ the job folder by `/tmp/pixgen-job`; nothing else is changed.
 | `sd-cli-klein-lora-partial.log` | The same model with Limbicnation's original LoRA file: 86 `unused lora tensor` warnings and `Only (86 / 172) LoRA tensors have been applied` |
 | `sd-cli-klein-two-refs-batch4.log` | klein with two `-r` references and `--increase-ref-index` (a character and a pose template), four images |
 | `sd-cli-wan-a14b-i2v-33f.log` | Wan 2.2 I2V A14B Q3_K_M, `-M vid_gen`, 33 frames at 384x384, start and end image, VAE tiling, lightx2v and walk LoRAs on both experts: encode, text, high-noise and low-noise sampling, decode, frame saving |
+| `sd-cli-klein-missing-lora.log` | klein with a LoRA tag naming a file that is not there: the pinned release only warns (`[W] can not found lora ...`), draws without it and exits 0 |

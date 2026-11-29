@@ -1,6 +1,6 @@
 # Qt Test suite for pixgen. The sources under test are compiled straight in,
 # so the tests see the same code as the app without linking the app itself.
-QT += core gui testlib
+QT += core gui testlib network concurrent
 
 CONFIG += c++17 testcase console
 CONFIG -= app_bundle
@@ -9,7 +9,19 @@ TEMPLATE = app
 
 INCLUDEPATH += ../src
 
+# The repository root, for bin/fake-sd-cli and tests/data.
+DEFINES += SOURCE_ROOT=\\\"$$PWD/..\\\"
+
 HEADERS += \
+    ../src/catalogue.h \
+    ../src/clisupport.h \
+    ../src/config.h \
+    ../src/engine.h \
+    ../src/hardware.h \
+    ../src/lorafile.h \
+    ../src/modelstore.h \
+    ../src/progress.h \
+    ../src/sdcppengine.h \
     ../src/cli.h \
     ../src/finish.h \
     ../src/pixel/cycle.h \
@@ -23,8 +35,18 @@ HEADERS += \
 # main.cpp is left out: the test binary has its own main(). The CLI is tested
 # through the built app (PIXGEN_BINARY, set by bin/test), as limgen does.
 SOURCES += \
+    main.cpp \
     pixgen_tests.cpp \
+    engine_tests.cpp \
     ../src/cli.cpp \
+    ../src/catalogue.cpp \
+    ../src/climodels.cpp \
+    ../src/config.cpp \
+    ../src/hardware.cpp \
+    ../src/lorafile.cpp \
+    ../src/modelstore.cpp \
+    ../src/progress.cpp \
+    ../src/sdcppengine.cpp \
     ../src/finish.cpp \
     ../src/pixel/cycle.cpp \
     ../src/pixel/grid.cpp \
@@ -33,3 +55,5 @@ SOURCES += \
     ../src/pixel/palette.cpp \
     ../src/pixel/sheet.cpp \
     ../src/pixel/temporal.cpp
+
+RESOURCES += ../src/resources.qrc
