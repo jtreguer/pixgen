@@ -302,16 +302,45 @@ EngineError SdCppEngine::checkRequestedLoras(const QString &output, const Engine
 }
 
 EngineError SdCppEngine::classify(int exitCode, QProcess::ExitStatus status, const QString &output) {
-    QStringList errors;
-    for (const QString &line : output.split(QRegularExpression("[\r\n]"), Qt::SkipEmptyParts))
-        if (line.contains("[E] "))
-            errors << line.mid(line.indexOf("[E] ") + 4).trimmed();
+    // The engine retries some steps itself: a Wan VAE decode that runs out
+    // of video memory logs its errors, then "retrying with spatial+temporal
+    // tiling", and goes on to save every frame (P5,
+    // tests/data/sd-cli-wan-decode-retry.log). Only what comes after the
+    // last such retry counts.
+    static const QRegularExpression retry("; retrying with ", QRegularExpression::CaseInsensitiveOption);
+    const QStringList all = output.split(QRegularExpression("[\r\n]"), Qt::SkipEmptyParts);
+    QStringList lines = all;
+    for (qsizetype i = lines.size() - 1; i >= 0; --i)
+        if (retry.match(lines[i]).hasMatch() && lines[i].contains("[W] ")) {
+            lines = lines.mid(i + 1);
+            break;
+        }
+    auto errorsIn = [](const QStringList &text) {
+        QStringList found;
+        for (const QString &line : text)
+            if (line.contains("[E] "))
+                found << line.mid(line.indexOf("[E] ") + 4).trimmed();
+        return found;
+    };
+    QStringList errors = errorsIn(lines);
+    // A run that failed after the retry without saying why (a non-zero exit
+    // or a crash, no error line) is judged on everything it said: the retry
+    // may have run out of memory again without saying so twice. An error
+    // line after the retry speaks for itself, and so does a run that was
+    // already saving its frames when it stopped: the retry had worked.
+    const bool failed = status != QProcess::NormalExit || exitCode != 0;
+    const bool saving = std::any_of(lines.begin(), lines.end(),
+                                    [](const QString &line) { return line.contains("save result image"); });
+    if (failed && errors.isEmpty() && !saving && lines.size() != all.size()) {
+        lines = all;
+        errors = errorsIn(all);
+    }
     const QString detail = errors.isEmpty() ? output.right(2000).trimmed() : errors.join('\n');
     // A clean exit with no error line is a success, whatever the warnings
     // said: auto-fit can warn about memory and then manage.
     if (status == QProcess::NormalExit && exitCode == 0 && errors.isEmpty())
         return {};
-    const QString lower = output.toLower();
+    const QString lower = lines.join('\n').toLower();
 
     static const char *const memory[] = {"out of memory", "cudamalloc failed", "erroroutofdevicememory",
                                          "cannot make enough memory available", "failed to allocate"};

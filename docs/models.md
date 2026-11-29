@@ -9,7 +9,7 @@ what was measured.
 Status: P0 (the engine spike) done on 27 November 2026. Section 5 holds its
 results, the decisions they led to, the catalogue P2 built from them, P2's
 check against the real engine, P3's comparison of klein at Q4_0 and
-Q8_0, and P4's poses from templates.
+Q8_0, P4's poses from templates, and P5's animation of pixgen's sprites.
 
 ## 1. Requirements
 
@@ -447,10 +447,66 @@ Findings:
   shift by a few pixels), which a game can live with for a three-frame walk
   but which a Wan walk (P5) may do better.
 
+#### Animation from pixgen's sprites (P5)
+
+Measured 29 November 2026 with `bench/video`: Wan 2.2 I2V A14B Q3_K_M,
+lightx2v 4-step on both experts, 33 frames, seed 42, `--vae-tiling
+--temporal-tiling`, the Vulkan engine. The start images are pixgen sprites,
+not raw images: the wizard of P4 and a slime from `pixgen sprite`, 64x64,
+on magenta and enlarged six times to 384x384. The prompt: `<description>
+<motion words>, pixel art, flat solid magenta background, fixed camera`.
+
+| Run | Start, end | Motion words | Result |
+|---|---|---|---|
+| p5-walk-side | side stride, the same | walking to the right, side view, walking in place | A full walk: stride, passing, stride; the loop finder takes 20 frames |
+| p5-walk-front | front, one foot lifted, the same | walking towards the viewer, front view, walking in place | The feet alternate, gently; no shorter loop is found, so the cycle spans the clip |
+| p5-idle-free | side standing, none | standing, idle animation, breathing, the robe swaying gently | Hardly moves, as P0's slime with start = end |
+| p5-attack-loop | side standing, the same | swinging the wooden staff forward in an attack and returning to the stance | The body moves, but the swung staff blurs into streaks of the key's hue, which the finish removes |
+| p5-slime-free | slime, none | bouncing up and down in place, squash and stretch | Only the mouth moves |
+| p5-idle-bob | side standing, the sprite one pixel lower | standing, idle animation, breathing, bobbing gently up and down | A slight bob, as pixel-art idles are; played forward and back it loops |
+| p5-slime-squash | slime, the sprite 1/8 wider and 1/8 shorter | squashing down and bouncing, squash and stretch | A clear squash with a blink; played forward and back it bounces |
+
+Each clip took 103 to 108 s (39 to 43 s of sampling, 22 to 23 s of
+decoding), with 7.4 to 7.6 GB of video memory at the peak, and took
+`MemAvailable` from 17.7 to 22 GB down to 0.5 to 2.8 GB. The decode ran out
+of video memory with 256-pixel tiles, logged `[E]` lines, and finished by
+itself with 128-pixel tiles (`tests/data/sd-cli-wan-decode-retry.log`):
+P2's engine layer took those lines for a failure, which P5 fixed.
+
+Finished with the wizard's locked palette at its own grid (one cell per
+six pixels), the side walk's 33 frames gave 4.4% flicker before the hold
+and 0.6% after; eight frames from the 20-frame loop make a clean walk.
+
+Decisions:
+
+1. **The start frame is the finished sprite**, on its key colour, enlarged
+   by a whole factor to about 384 px and padded to a multiple of 16, as
+   `technical.md` section 4 planned. Its cells are the clip's grid, so the
+   frames reduce onto the sprite's pixels exactly.
+2. **The end frame steers the motion.** A walk and an attack end where they
+   start (a loop). An idle ends on the sprite one pixel lower, a bounce on
+   the sprite squashed; the model moves between the two, and the cycle is
+   played forward and back. P0's open question, how to get idle and
+   monster motion, is answered for those two; P5 does not try harder
+   motions.
+3. **Attacks lose swung props**: the blur takes the key's hue and is keyed
+   out. The attack motion stays, with that limit stated; a green key for
+   magenta-free props, or a template-drawn end pose, are for later.
+4. **Defaults**: 33 frames; eight frames kept for a walk, four for an
+   idle, six for a bounce or an attack. The shipped words are the measured
+   ones made general (no staff or robe): an idle is "standing, idle
+   animation, breathing, bobbing gently up and down", an attack "attacking,
+   striking forward and returning to the stance", a bounce "squashing down
+   and bouncing, idle animation, squash and stretch".
+5. Frames are reduced directly, not redrawn first: with the locked palette
+   and the hold, the walk is clean without it, so P5 keeps the simpler way.
+
 #### Not measured yet
 
 - The CUDA engine for Wan; the Vulkan engine did everything here.
 - 49 and 81 frames, and sizes other than 384 for A14B.
-- Front and back walks, attacks and effects with A14B, and quadrupeds.
+- Back walks, effects and quadrupeds with A14B (front and side walks,
+  idle, bounce and attack were tried in P5).
+- 17-frame and 256 px clips, which would need less time and memory.
 - The styly-agents rank-256 Wan LoRA.
 - Running klein while a Wan clip runs (it would not fit in RAM).

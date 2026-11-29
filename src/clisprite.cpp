@@ -56,12 +56,17 @@ bool readLoras(const QStringList &values, std::optional<QList<LoraChoice>> *lora
 
 } // namespace
 
-void addJobOptions(Command &command, int defaultCount, int maxCount, const QString &loraDefault) {
+void addJobOptions(Command &command, int defaultCount, int maxCount, const QString &loraDefault, bool video) {
+    if (maxCount > 0)
+        command.parser.addOption({"count", tr("How many images, 1 to %1 (default: %2)").arg(maxCount).arg(defaultCount),
+                                  "n", QString::number(defaultCount)});
     command.parser.addOptions({
-        {"count", tr("How many images, 1 to %1 (default: %2)").arg(maxCount).arg(defaultCount), "n",
-         QString::number(defaultCount)},
-        {"seed", tr("The first image's seed; the others count up from it (default: random)"), "n"},
-        {"model", tr("An image model from pixgen models (default: the default image model)"), "id"},
+        {"seed", video ? tr("The clip's seed (default: random)")
+                       : tr("The first image's seed; the others count up from it (default: random)"),
+         "n"},
+        {"model", video ? tr("A video model from pixgen models (default: the default video model)")
+                        : tr("An image model from pixgen models (default: the default image model)"),
+         "id"},
         {"lora", tr("A LoRA from pixgen models, as ID or ID:STRENGTH; may be given more than once, or as none "
                     "(default: %1)")
                      .arg(loraDefault),
@@ -73,8 +78,8 @@ void addJobOptions(Command &command, int defaultCount, int maxCount, const QStri
 QString readJobOptions(const Command &command, SpriteSettings &settings, int maxCount,
                        const std::function<int(int)> &images) {
     bool ok = false;
-    settings.count = command.value("count").toInt(&ok);
-    if (!ok || settings.count < 1 || settings.count > maxCount)
+    settings.count = maxCount > 0 ? command.value("count").toInt(&ok) : 1;
+    if (maxCount > 0 && (!ok || settings.count < 1 || settings.count > maxCount))
         return tr("--count must be from 1 to %1: %2").arg(maxCount).arg(command.value("count"));
     if (command.isSet("seed")) {
         const quint32 seed = command.value("seed").toUInt(&ok);

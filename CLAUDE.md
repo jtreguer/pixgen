@@ -28,7 +28,9 @@ end to end (`src/prompt.cpp`, `src/job.cpp`, `src/library.cpp`) with
 first (`docs/models.md` section 5). P4, characters, poses from stick-figure
 templates and walk sheets (`src/character.cpp`, `src/pose.cpp`,
 `src/sheetjob.cpp`, `src/templates/`) with `pixgen character`, `pixgen
-pose` and `pixgen sheet`, is done. P5 is next.
+pose` and `pixgen sheet`, is done. P5, animation with Wan 2.2 (`src/motion.cpp`,
+clips and cycles in `src/job.cpp`) with `pixgen animate` and `pixgen cycle`,
+is done. P6 (the window) is next.
 
 | # | Deliverable |
 |---|---|
@@ -104,6 +106,8 @@ build/pixgen refinish <id> [--size N] [--palette P] [--json]   # a new sprite fr
 build/pixgen character new <sprite-id> --name NAME   # lock a sprite's look and palette as a character
 build/pixgen pose <character> --direction back --pose walk [--json]   # four candidates, best first
 build/pixgen sheet <character> [--json]          # 4x4 walk sheet, about 2.5 minutes; --cells to choose by hand
+build/pixgen animate <sprite-id> --motion walk|idle|bounce|attack [--json]   # a clip and a cycle, about 2 minutes, 18 GB of RAM
+build/pixgen cycle <clip-id> [--start F] [--period P] [--pick N]   # another cycle from a clip, no GPU
 bench/poses <name> <reference> <template> <subject> <view> [action]   # one pose run of four, as a strip
 bench/draw-templates src/templates               # redraw the CC0 pose templates
 ```

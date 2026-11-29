@@ -20,6 +20,7 @@ HEADERS += \
     src/clijob.h \
     src/character.h \
     src/pose.h \
+    src/motion.h \
     src/sheetjob.h \
     src/job.h \
     src/library.h \
@@ -41,8 +42,10 @@ SOURCES += \
     src/climodels.cpp \
     src/clisprite.cpp \
     src/clicharacter.cpp \
+    src/clianimate.cpp \
     src/character.cpp \
     src/pose.cpp \
+    src/motion.cpp \
     src/sheetjob.cpp \
     src/job.cpp \
     src/library.cpp \

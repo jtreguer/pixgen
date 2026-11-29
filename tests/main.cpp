@@ -11,6 +11,7 @@ QObject *makePixgenTests();
 QObject *makeEngineTests();
 QObject *makeSpriteTests();
 QObject *makePoseTests();
+QObject *makeAnimationTests();
 
 namespace {
 
@@ -32,7 +33,8 @@ int main(int argc, char *argv[]) {
     const std::unique_ptr<QObject> suites[] = {std::unique_ptr<QObject>(makePixgenTests()),
                                                std::unique_ptr<QObject>(makeEngineTests()),
                                                std::unique_ptr<QObject>(makeSpriteTests()),
-                                               std::unique_ptr<QObject>(makePoseTests())};
+                                               std::unique_ptr<QObject>(makePoseTests()),
+                                               std::unique_ptr<QObject>(makeAnimationTests())};
     int status = 0;
     bool ran = false;
     for (const auto &suite : suites) {

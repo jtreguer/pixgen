@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QRgb>
 #include <QString>
 #include <QStringList>
 
@@ -22,6 +23,9 @@ QStringList backgroundIds();
 QString backgroundId(Background background);
 // Returns false, leaving *background alone, for an unknown identifier.
 bool backgroundFromId(const QString &id, Background *background);
+// The colour asked for: #ff00ff or #00ff00. A clip's start and end frames
+// are drawn on it.
+QRgb backgroundColour(Background background);
 
 // The description as the user typed it, cleaned for the prompt: spaces
 // collapsed, trailing full stops and commas dropped. Empty when nothing is
@@ -45,5 +49,12 @@ QString sprite(const QString &description, const QStringList &triggers = {},
 // of the description is dropped.
 QString pose(const QString &description, const QString &view, const QString &action,
              const QStringList &triggers = {}, Background background = Background::Magenta);
+
+// A clip of a sprite for the video model, in the wording P0 and P5
+// measured: "<description> <motion>, pixel art, flat solid magenta
+// background, fixed camera", such as "a knight walking to the right, side
+// view, walking in place, ...". The fixed camera keeps the figure where it
+// is, so frames line up on the sprite's grid.
+QString motion(const QString &description, const QString &words, Background background = Background::Magenta);
 
 } // namespace Prompt

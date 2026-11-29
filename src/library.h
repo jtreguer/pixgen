@@ -25,8 +25,9 @@ struct LibraryEntry {
 class Library {
 public:
     // The kinds of entry: "raw" (what the model drew, unchanged), "sprite"
-    // (a raw image finished) and "sheet" (sprites in a grid). Clips and
-    // cycles come with P5.
+    // (a raw image finished), "sheet" (sprites in a grid), "clip" (a video
+    // model's frames, unchanged, in a grid) and "cycle" (frames of a clip
+    // finished into one loop).
     static const QStringList kinds;
 
     explicit Library(const QString &directory = defaultDirectory());

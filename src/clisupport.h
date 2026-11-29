@@ -31,6 +31,9 @@ int refinish(const QStringList &arguments);
 int character(const QStringList &arguments);
 int pose(const QStringList &arguments);
 int sheet(const QStringList &arguments);
+// The commands in clianimate.cpp.
+int animate(const QStringList &arguments);
+int cycle(const QStringList &arguments);
 
 namespace Support {
 

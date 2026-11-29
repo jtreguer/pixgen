@@ -11,9 +11,11 @@
 
 namespace Cli::Support {
 
-// --count (from 1 to `maxCount`, default `defaultCount`), --seed, --model,
-// --lora and --engine.
-void addJobOptions(Command &command, int defaultCount, int maxCount, const QString &loraDefault);
+// --count (from 1 to `maxCount`, default `defaultCount`; none when
+// `maxCount` is 0, and the count is then 1), --seed, --model, --lora and
+// --engine.
+// `video` words the help for a video model and a clip's seed.
+void addJobOptions(Command &command, int defaultCount, int maxCount, const QString &loraDefault, bool video = false);
 // Reads --count, --seed (random when not given), --model and --lora into
 // `settings`; returns a usage message, or "". `images` says how many images
 // (and so seeds) a count draws, when that is not the count itself: a sheet

@@ -550,7 +550,7 @@ int palette(const QStringList &arguments) {
     return Ok;
 }
 
-const QStringList commands = {"sprite", "refinish", "character", "pose", "sheet", "pixelate", "palette", "doctor", "models"};
+const QStringList commands = {"sprite", "refinish", "character", "pose", "sheet", "animate", "cycle", "pixelate", "palette", "doctor", "models"};
 
 } // namespace
 
@@ -564,6 +564,8 @@ QString summary() {
               "  character  Make a character from a sprite, list or show characters\n"
               "  pose       Draw a character in another direction or pose\n"
               "  sheet      Draw a character's 4x4 walk sheet, or build one from chosen sprites\n"
+              "  animate    Animate a sprite with the video model into a clip and a cycle\n"
+              "  cycle      Make another cycle from a clip, without the GPU\n"
               "  pixelate   Turn an AI image or a clip's frames into pixel-art sprites\n"
               "  palette    Print, convert or extract a palette\n"
               "  doctor     Check the engine, the GPU, memory and the installed models\n"
@@ -584,6 +586,10 @@ int run(const QStringList &arguments) {
         return pose(arguments);
     if (command == "sheet")
         return sheet(arguments);
+    if (command == "animate")
+        return animate(arguments);
+    if (command == "cycle")
+        return cycle(arguments);
     if (command == "pixelate")
         return pixelate(arguments);
     if (command == "palette")

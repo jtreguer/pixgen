@@ -26,7 +26,9 @@ release's warning, and the run goes on without it. With -M vid_gen it prints the
 prints at [I] level (IMG2VID, encode tiles, generate_video, high-noise
 steps, "sampling(high noise) completed", steps, "sampling completed",
 decode tiles, "decode_first_stage completed") and writes --video-frames
-numbered PNG frames.
+numbered PNG frames: for a prompt on a flat magenta or green background, the
+made-up sprite with its body changing shade every four frames (a loop of
+eight), otherwise plain colours.
 
 FAKE_SD_CLI_MODE makes it misbehave the way the real engine can:
   oom          runs out of video memory (exit 1); an upscale logs the
@@ -37,6 +39,10 @@ FAKE_SD_CLI_MODE makes it misbehave the way the real engine can:
   fail         reports an error (exit 1)
   error-exit0  reports an error but exits 0 (the pinned release does this)
   wrong-size   writes 64x64 images
+  retry-ok     -M vid_gen: logs a decode that ran out of memory and the
+               engine's own retry, then saves every frame and exits 0
+  retry-fails  the same, but stops after the retry with exit 1 and no
+               further error line
   blank        writes solid-colour images even for a sprite prompt, which
                the finish keys out completely
   hang         stops after the first step (or tile) until it is killed
@@ -59,6 +65,10 @@ lets a test interrupt a job after some of its runs are done.
 FAKE_SD_CLI_BLANK_FROM=N is the same for MODE=blank: from the Nth image call
 on, images are plain colours the finish keys out, so a sheet can fail at a
 later run.
+FAKE_SD_CLI_KEEP_DIR=DIR makes a -M vid_gen call copy its --init-img and
+--end-img files to DIR/<call number>-init.png and DIR/<call number>-end.png
+before it draws, since pixgen removes the job folder afterwards: a test can
+then read the start and end frames the engine was given.
 FAKE_SD_CLI_STEP_SECONDS sets the pause per step (default 0.01).
 """
 import json
@@ -117,6 +127,15 @@ def sprite_png(path, width, height, key, rgb):
 
 
 KEYS = {"magenta": (255, 0, 255), "green": (0, 255, 0)}
+
+
+def hang():
+    """Stops until killed, as a stuck engine does; but leaves when its parent
+    is gone, so a test that dies first does not leave it behind."""
+    parent = os.getppid()
+    while os.getppid() == parent:
+        time.sleep(1)
+    sys.exit(1)
 
 
 def say(text, end="\n"):
@@ -209,8 +228,7 @@ def upscale(args):
     for n in range(1, tiles + 1):
         progress(n, tiles)
         if MODE == "hang":
-            while True:
-                time.sleep(1)
+            hang()
         time.sleep(STEP_SECONDS / 4)
     if MODE == "wrong-size":
         width = height = 16
@@ -252,6 +270,15 @@ def video(args):
             except (OSError, ValueError):
                 say(f"[E] load image from '{path}' failed --- main.cpp:880")
                 return 1
+    keep = os.environ.get("FAKE_SD_CLI_KEEP_DIR")
+    if keep:
+        os.makedirs(keep, exist_ok=True)
+        number = len([f for f in os.listdir(keep) if f.endswith("-init.png")]) + 1
+        for name, suffix in (("--init-img", "init"), ("--end-img", "end")):
+            path = option(args, name)
+            if path and os.path.isfile(path):
+                with open(path, "rb") as source, open(os.path.join(keep, f"{number}-{suffix}.png"), "wb") as copy:
+                    copy.write(source.read())
     if MODE == "wrong-size":
         width = height = 64
     say("[I] loading tensors completed, taking 0.01s (read: 0.01s) --- model_loader.cpp:1437")
@@ -279,8 +306,7 @@ def video(args):
             if MODE in ("hang", "hang-ignore-term"):
                 if MODE == "hang-ignore-term":
                     signal.signal(signal.SIGTERM, signal.SIG_IGN)
-                while True:
-                    time.sleep(1)
+                hang()
             time.sleep(STEP_SECONDS)
         say(f"[I] sampling(high noise) completed, taking {high * STEP_SECONDS:.2f}s --- video.cpp:1987")
     for step in range(1, steps + 1):
@@ -289,14 +315,30 @@ def video(args):
     say(f"[I] sampling completed, taking {steps * STEP_SECONDS:.2f}s --- video.cpp:2028")
     for n in range(1, 5):
         progress(n, 4)
+    if MODE in ("retry-ok", "retry-fails"):
+        # The pinned release's own retry of a Wan decode that ran out of video
+        # memory (tests/data/sd-cli-wan-decode-retry.log).
+        say("[W] execution engine cannot make enough memory available on Vulkan0: need 5303.41 MB device"
+            " --- execution_engine.cpp:944")
+        say("[E] vae decode compute failed --- vae.hpp:379")
+        say("[W] VAE decode ran out of memory; retrying with spatial+temporal tiling --- backend_fit.cpp:530")
+        if MODE == "retry-fails":
+            return 1
     say("[I] decode_first_stage completed, taking 0.01s --- video.cpp:1294")
     say(f"[I] generate_video completed in 0.10s --- video.cpp:2283")
     if MODE == "crash-before-save":
         die()
+    background = re.search(r"flat solid (\w+) background", option(args, "--prompt", "-p", default=""))
+    key = KEYS.get(background.group(1)) if background else None
     for frame in range(frames):
         path = expand(output, frame)
-        shade = (seed * 7 + frame * 5) % 256
-        png(path, width, height, (shade, 255 - shade, 128))
+        if key is not None:
+            # A made-up sprite whose body changes shade every four frames,
+            # so a clip has a loop of eight to find.
+            sprite_png(path, width, height, key, (60, 60, 140) if frame // 4 % 2 == 0 else (60, 140, 60))
+        else:
+            shade = (seed * 7 + frame * 5) % 256
+            png(path, width, height, (shade, 255 - shade, 128))
         say(f"[I] save result image {frame} to '{path}' (success) --- main.cpp:501")
     say(f"[I] {frames}/{frames} images saved --- main.cpp:534")
     if MODE == "error-exit0":
@@ -414,8 +456,7 @@ def main(args):
                 png(path, max(1, width // 8), max(1, height // 8), (40 * image % 256, 80, 120))
                 previews += 1
             if MODE in ("hang", "hang-ignore-term"):
-                while True:
-                    time.sleep(1)
+                hang()
             time.sleep(STEP_SECONDS)
         say(f"[I] sampling completed, taking {steps * STEP_SECONDS:.2f}s --- image.cpp:1038")
     for image in range(count):

@@ -7,8 +7,8 @@ which models it runs and why they were chosen. The research behind both is
 in `reports/Pixel art sprite generation models.md` and `research_notes/`.
 
 Status: design written (step 0); P0 (the engine spike), P1 (the finish),
-P2 (the engine layer), P3 (still sprites) and P4 (characters, poses and
-walk sheets, from the command line) done.
+P2 (the engine layer), P3 (still sprites), P4 (characters, poses and walk
+sheets) and P5 (animation), from the command line, done.
 
 ## 1. Purpose
 
@@ -182,8 +182,10 @@ and whether this machine has it.
 
 ### 7.4 An animation
 
-1. The user picks a character sprite, a motion (walk, idle, attack, effect)
-   and a frame count.
+1. The user picks a character sprite, a motion (walk, idle, bounce,
+   attack) and a frame count. Walks loop on their own start; an idle or a
+   bounce is drawn towards an end frame pixgen makes from the sprite (one
+   pixel lower, or squashed) and plays forward and back.
 2. pixgen shows the estimate ("about 2 minutes, needs 18 GB of RAM, 23 GB
    available") and starts on Space.
 3. The clip arrives as a strip of frames with the picked cycle marked and
@@ -277,20 +279,22 @@ feature:
   TI2V 5B was tried and ruled out.
 - The default pixel LoRA is adirik's at 1.0; Limbicnation's is the second
   style, on distilled klein only (P0).
+- Clips start from the finished sprite, enlarged by a whole factor, so the
+  frames reduce onto its pixels; the end frame steers the motion; frames
+  are reduced directly, without being redrawn (P5).
 
 ## 11. Open questions
 
 Settled in P0 (`models.md` section 5): LoRA strengths in `sd-cli`; the
 sheet LoRA needs klein base; Wan 2.2 I2V A14B runs here; start = end gives
-a clean loop for a walk.
+a clean loop for a walk. Settled in P5: idle and monster motion come from
+an end frame made from the sprite; front walks work; frames are reduced
+directly.
 
 Still open:
 
-- How to get idle, attack and monster motion: a loop from a standing pose
-  barely moves (P5).
-- Whether frames are better reduced directly or redrawn first; the two
-  public pipelines disagree (P5).
-- Front and back walks, and quadrupeds, with Wan (P5).
+- Attacks: swung props blur into the key's hue and are keyed out.
+- Back walks, effects and quadrupeds with Wan.
 - Machines with less RAM: a Wan clip needs about 18 GB available, so a
   16 GB machine cannot animate locally.
 - Diagonal directions: templates for a three-quarter view, and whether klein

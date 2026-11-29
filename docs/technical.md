@@ -10,7 +10,7 @@ Status: written at step 0, corrected by P0's measurements (sections 4 and
 layer (sections 3 and 4) and `doctor` and `models` (section 9); P3 the
 prompt, the job and the library (section 3), the sidecars (section 8) and
 `sprite` and `refinish` (section 9); P4 characters, poses and walk sheets
-(sections 3, 4, 8 and 9).
+(sections 3, 4, 8 and 9); P5 clips and cycles (the same sections).
 
 ## 1. Stack
 
@@ -56,6 +56,8 @@ src/character.{h,cpp}   a character: reference, palette, description; the store 
 src/pose.{h,cpp}        directions, poses, their templates and words, the walk sheet layout, candidate ranking (pure)
 src/sheetjob.{h,cpp}    a walk sheet: one pose job per cell, then the sheet
 src/clicharacter.cpp    character, pose and sheet
+src/motion.{h,cpp}      motions, their words, and the clip's start and end frames (pure)
+src/clianimate.cpp      animate and cycle
 src/job.{h,cpp}         one generation from the checks to the library, shared by window and CLI   (from limgen's Batch, reworked)
 src/config.{h,cpp}  src/timings.{h,cpp}  src/theme.{h,cpp}  src/translator.{h,cpp}   (from limgen)
 src/*.qml               the window
@@ -155,6 +157,16 @@ Copied with their tests, then changed where this section says. limgen's
   image and the reference, furthest first; a candidate under half its
   run's median distance, in a run of three or more, is a near-copy. A
   candidate the library could not take has no distance and comes last.
+- **Motion** (pure). The motions a sprite is animated in (walk, idle,
+  bounce, attack), each with its words for the direction the sprite faces,
+  its end frame, the frames kept by default and whether the cycle plays
+  forward and back (section 4). The start frame: the sprite on its key
+  colour, enlarged by the largest whole factor that keeps it within 384
+  px, placed on whole cells of a canvas whose sides are multiples of 16.
+  The end frame: the same, from the sprite as it is, one of its pixels
+  lower (higher when the figure stands on the bottom row), or an eighth
+  wider (as far as the room either side allows) and an eighth shorter on
+  the same ground, all within the sprite's own size.
 - **Templates.** Fourteen stick figures, 512x512, black on white, with a
   cue for the facing: a face from the front, a filled head from behind, a
   nose in profile (`src/templates/`, made by `bench/draw-templates`, CC0).
@@ -169,7 +181,11 @@ Copied with their tests, then changed where this section says. limgen's
 - **Job.** Like limgen's `Batch`, for every kind of generation; P3 makes
   still sprites, P4 poses: the same job with the character's raw image and
   a template as references, the pose prompt, the character's finish, and
-  the candidates ranked (above). Checks, in order: the model is a known image model; each
+  the candidates ranked (above). P5 clips: a video model, its LoRA pairs
+  (one file for each expert), the start and end frames written into the
+  job's folder, one clip of 33 frames, filed unchanged in rows of 11 (kind
+  `clip`), then the cycle (below), the estimate kept apart for each frame
+  count. Checks, in order: the model is a known image or video model; each
   LoRA is known, was checked on that model and is asked for once (the
   model's default LoRAs when none are named, none with `--lora none`); the
   first level whose files are all installed is used (klein 4B: `q4_0`, then
@@ -187,6 +203,12 @@ Copied with their tests, then changed where this section says. limgen's
   however the job ends. Timings are measured and blended as in limgen
   (`bench.json`, per model, level and backend) for the estimate printed
   before a run.
+- **Cycle.** A clip's frames finished together with the sprite's recipe
+  (its palette locked, its grid set to the clip's cell, the temporal hold),
+  the loop found (or given, or the whole clip when there is none), the
+  frames kept spread over it, and filed as one row of sprites with an
+  atlas (kind `cycle`). `pixgen cycle` makes another from the same clip
+  without the GPU.
 
 ## 4. Engine
 
@@ -257,13 +279,21 @@ clip with the weights in the page cache, 130 s cold.
 
 - The start image is the sprite on the key colour, enlarged by a whole
   factor with nearest neighbour to about 384 px a side, padded to a multiple
-  of 16.
-- For a loop the start image is also the end image; for a walk it is a
-  mid-stride frame (from the walk sheet) so the model has to take a step.
-- Frame counts are 33, 49 or 81 (Wan's temporal compression works in fours
-  plus one).
-- An idle or attack loop from a standing pose barely moves with start =
-  end (P0's slime); P5 tries other start and end frames.
+  of 16 (`Motion::startFrame`). The factor is the clip's cell size, so the
+  frames reduce onto the sprite's own pixels.
+- The end image steers the motion (P5, `models.md` section 5). A walk and an
+  attack end on the start image: the clip loops. For a walk the start is a
+  mid-stride sprite (from the walk sheet) so the model has to take a step.
+  An idle ends on the sprite one pixel lower, a bounce on the sprite
+  squashed: from a standing pose with no other end, the model hardly moves
+  (P0's slime, P5's idle). Those cycles play forward and back.
+- The prompt is `<description> <motion words>, pixel art, flat solid
+  magenta background, fixed camera`, with the description of the sprite's
+  character when it has one.
+- Frame counts are 5 to 81 in steps of four (Wan's temporal compression
+  works in fours plus one); 33 by default.
+- Swung props in an attack blur into the key's hue and are keyed out (P5);
+  the attack is offered with that limit.
 - Memory placement: the pinned release's auto-fit places weights on the
   GPU, then RAM, then disk. An explicit `--params-backend` turns auto-fit
   off; P0 needed none.
@@ -272,7 +302,13 @@ clip with the weights in the page cache, 130 s cold.
 
 As in limgen: progress lines parsed from stderr, SIGTERM then SIGKILL after
 a grace period, errors classified from exit status and output (the pinned
-release can log an error and exit 0). A video run adds a RAM check before it
+release can log an error and exit 0). Errors the engine logs before a
+warning that it is retrying (`[W] VAE decode ran out of memory; retrying
+with spatial+temporal tiling`) do not count: it recovers on its own, and
+only what follows the last such retry is read
+(`tests/data/sd-cli-wan-decode-retry.log`). A run that still fails after
+the retry with no error line of its own (a non-zero exit, a crash) and
+before saving any frame is judged on all of its output. A video run adds a RAM check before it
 starts and a clear refusal when `MemAvailable` is below the level's
 `minFreeRamMiB`.
 
@@ -449,6 +485,19 @@ of the cells, which share the character's), `atlas` (Aseprite's JSON
 layout, frames named after the cells), and `licences`: every model, LoRA
 and template of every cell, once each.
 
+A clip's sidecar: what a sprite's has (description, prompt, model, LoRAs
+with `expert` `low` or `high`, engine, licences, seed, background,
+character), with `references` (`{"library": <sprite id>}`), `motion`
+(`motion`, `direction`, `words`, `end`: `same`, `lowered` or `squashed`,
+`pingpong`, `pick`), `steps` (high-noise and low-noise), `frames`, `fps`
+(16), `factor` (the cell size), `columns` (11), `frame` (one frame's size)
+and `finish` (the recipe its cycles are finished with). A cycle's sidecar:
+the clip's, with `source` (the clip's id), `cycle` (`start`, `period`,
+`found`, `score`, `frames` kept, `pingpong`), `finish`, `palette`,
+`flicker` (`before` and `after` the hold), `grid`, `key`, `frame`, and
+`atlas`: Aseprite's layout, each frame's duration the loop's time over the
+frames kept, and one tag named after the motion, `forward` or `pingpong`.
+
 A character's file: `id`, `name`, `description`, `created`, `sprite` and
 `raw` (library ids), `size`, `background`, `palette` (the locked colours),
 `finish` (the recipe, with the palette set to them), and `loras` (`id`,
@@ -582,6 +631,27 @@ pixgen sheet <character> --cells ID,ID,... [--json]
   model or LoRA, a model without references; 3 when not runnable; 1 when a
   cell has no sprite (its poses stay in the library); 130 on Ctrl+C.
 
+Built in P5:
+
+```
+pixgen animate <sprite-id> [--motion walk|idle|bounce|attack] [--direction D] [--words TEXT]
+               [--frames N] [--pick N] [--seed N] [--model ID] [--lora ...] [--engine B] [--json]
+pixgen cycle <clip-id> [--start F] [--period P] [--pick N] [--hold DIST] [--pingpong | --forward] [--json]
+```
+
+- `animate` runs a clip job (section 3) from a sprite of the library, at
+  most 384 px a side. The direction is the sprite's pose, else front;
+  `--words` replaces the motion's words, while the end frame and the frames
+  kept stay `--motion`'s. A walk from a sprite that is not a walk pose is
+  drawn, with a note (and `note` in `--json`) naming the `pose` command
+  that makes a mid-stride one, unless `--words` describes the motion. Before it starts it prints the estimate and the memory
+  needed and available; below the level's `minFreeRamMiB` it refuses with
+  exit 3 and both figures. It prints the clip's and the cycle's ids and
+  paths, the loop and the flicker; `--json` gives them with the frames
+  kept. A clip whose cycle cannot be made exits 1; the clip stays.
+- `cycle` makes another cycle from a clip without the GPU: another first
+  frame, loop length, number of frames, hold, or playing order.
+
 Planned:
 
 | Command | Milestone |
@@ -589,7 +659,7 @@ Planned:
 | `pixgen doctor [--verify] [--engine B]`, `pixgen models [list | pull ID [--level L] [--yes]]` | P2, built |
 | `pixgen sprite`, `pixgen refinish` | P3, built |
 | `pixgen character new|list|show`, `pixgen pose`, `pixgen sheet` | P4, built |
-| `pixgen animate <id> --motion M --frames N` | P5 |
+| `pixgen animate`, `pixgen cycle` | P5, built |
 | `pixgen export <id> --format sheet|frames|gif`, `pixgen licences <id>` | P7 |
 | `pixgen open [screen]` | P6 |
 
@@ -605,7 +675,7 @@ of its own. Desktop file, icon, translations as in limgen.
 
 - `bin/test` builds and runs the Qt tests offscreen, then
   `tests/bench-tools.sh`. `tests/main.cpp` runs every test class
-  (`PixgenTests` for P1, `EngineTests` for P2, `SpriteTests` for P3, `PoseTests` for P4);
+  (`PixgenTests` for P1, `EngineTests` for P2, `SpriteTests` for P3, `PoseTests` for P4, `AnimationTests` for P5);
   `bin/test <name>` runs one test from whichever class has it.
 - Pixel modules: tests on small images drawn in code (a 4x4 checker
   enlarged 8x with noise added, a figure on magenta with a white enclosed
@@ -616,7 +686,9 @@ of its own. Desktop file, icon, translations as in limgen.
   LoRA tags must name files in `--lora-model-dir` and print the engine's
   applied-tensor lines (`FAKE_SD_CLI_MODE=lora-partial` prints 86 of 172),
   and `-M vid_gen` prints the real stage lines (encode tiles with the same
-  total as the steps, on purpose) and writes numbered frames. A prompt that
+  total as the steps, on purpose) and writes numbered frames (for a prompt
+  on a flat key colour, the made-up sprite with its body changing shade
+  every four frames, a loop of eight). A prompt that
   asks for a flat magenta or green background gets a made-up sprite of 8 px
   blocks on that colour, so the finish has something to work on;
   `FAKE_SD_CLI_MODE=blank` draws a plain image instead, which the finish
@@ -626,6 +698,12 @@ of its own. Desktop file, icon, translations as in limgen.
   makes the Nth image call of the log, and every later one, hang as
   `MODE=hang` does, so a test can interrupt a sheet after some runs; `FAKE_SD_CLI_BLANK_FROM=N`
   does the same for `MODE=blank`, so a sheet can fail at a later run.
+  `FAKE_SD_CLI_KEEP_DIR=DIR` makes a video call copy its start and end
+  frames to `DIR/<n>-init.png` and `DIR/<n>-end.png`, since the job folder
+  is removed afterwards. `FAKE_SD_CLI_MODE=retry-ok` and `retry-fails` play
+  the engine's own retry of a Wan decode that ran out of memory, then save
+  every frame, or stop with exit 1. A hanging fake leaves when its parent
+  is gone, so a test that dies first leaves no engine behind.
 - Downloads go to an HTTP server inside the test, through a network manager
   that refuses every other host (from limgen's tests); the commands run as
   child processes with `PIXGEN_DOWNLOAD_BASE` pointing at it.
@@ -646,7 +724,7 @@ of its own. Desktop file, icon, translations as in limgen.
 | P2 | Done: engine layer from limgen, extended (section 3): references, LoRAs, video, the LoRA check, shared and derived files, system memory; `pixgen doctor`, `pixgen models [list|pull]`. Checked against the real engine (`models.md` section 5). |
 | P3 | Done: Prompt, Job, Library, Timings; `pixgen sprite`, `pixgen refinish`. klein 4B at Q4_0 measured against Q8_0 (`models.md` section 5). |
 | P4 | Done: Character, pose templates, sheets; `pixgen character`, `pixgen pose`, `pixgen sheet`. Poses measured (`models.md` section 5). |
-| P5 | Video jobs, cycles; `pixgen animate`. Only if P0 shows the video model runs here. |
+| P5 | Done: clip jobs, cycles; `pixgen animate`, `pixgen cycle`. Motions measured (`models.md` section 5). |
 | P6 | The window. |
 | P7 | Export formats, `pixgen licences`, packaging, translations, README, `v0.1.0`. |
 | P8 | Optional extras in separate processes: RD Flow 64 (non-commercial, opt-in), BiRefNet matting, the Girona inbetweener, Z-Image Turbo with tarn59 as a second style. |

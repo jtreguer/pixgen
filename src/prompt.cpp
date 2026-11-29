@@ -18,6 +18,10 @@ bool backgroundFromId(const QString &id, Background *background) {
     return true;
 }
 
+QRgb backgroundColour(Background background) {
+    return background == Background::Green ? qRgb(0, 255, 0) : qRgb(255, 0, 255);
+}
+
 QString cleanDescription(const QString &description) {
     static const QRegularExpression trailing("[\\s.,;]+$");
     return description.simplified().remove(trailing);
@@ -55,6 +59,11 @@ QString pose(const QString &description, const QString &view, const QString &act
             text += ", " + part.trimmed();
     text += ", full body, same pixel art style, same colours, flat solid " + backgroundId(background) + " background";
     return words.isEmpty() ? text : words.join(", ") + ". " + text;
+}
+
+QString motion(const QString &description, const QString &words, Background background) {
+    return cleanDescription(description) + " " + words.trimmed() + ", pixel art, flat solid " +
+           backgroundId(background) + " background, fixed camera";
 }
 
 } // namespace Prompt
