@@ -795,7 +795,10 @@ private slots:
         QTemporaryDir dir;
         const QString raw = dir.filePath("raw.png");
         QVERIFY(render(randomSprite(8, 8, 1), 4, 0, 0, 0).save(raw));
-        QCOMPARE(pixgen({}).exit, 2);
+        // pixgen alone opens the window (P6); open with a screen it does not
+        // have is a usage error, answered without a display.
+        QCOMPARE(pixgen({"open", "nowhere"}).exit, 2);
+        QCOMPARE(pixgen({"open", "--help"}).exit, 0);
         QCOMPARE(pixgen({"juggle"}).exit, 2);
         QCOMPARE(pixgen({"pixelate"}).exit, 2);
         QCOMPARE(pixgen({"pixelate", raw, "--size", "0"}).exit, 2);

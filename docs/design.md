@@ -8,7 +8,8 @@ in `reports/Pixel art sprite generation models.md` and `research_notes/`.
 
 Status: design written (step 0); P0 (the engine spike), P1 (the finish),
 P2 (the engine layer), P3 (still sprites), P4 (characters, poses and walk
-sheets) and P5 (animation), from the command line, done.
+sheets) and P5 (animation), from the command line, and P6 (the window),
+done.
 
 ## 1. Purpose
 
@@ -163,7 +164,8 @@ and whether this machine has it.
    a size (16, 24, 32, 48, 64, 96, 128) and a palette.
 2. Space makes four raw images on the key colour, shown finished, each with
    its raw image a key press away.
-3. Arrows choose, K keeps one into the library, Ctrl+S exports it.
+3. Arrows choose, K keeps one into the library; exporting it comes with
+   P7.
 4. A different palette or finish setting re-finishes the same raw images at
    once, without the GPU.
 
@@ -211,16 +213,76 @@ pixgen export <id> --format sheet --output knight-walk.png
 
 ## 8. Interface
 
-One window, dark Material style, the theme accent, Hyprland's rounding. Four
-screens reached from the top bar and by number keys: Sprites (the draft grid,
-prompt, size and palette), Characters (each character with its sprites,
-sheets and cycles), Animation (the clip strip, the cycle, playback) and
-Export. Pixel images are always shown scaled by whole numbers with nearest
-neighbour, on a checkerboard so transparency shows.
+One window, dark Material style, the theme accent, Hyprland's rounding.
+Three screens reached from the top bar and by number keys: Sprites (the
+description, size, palette and the four drafts), Characters (each character
+with its sprites, sheets and cycles, its poses and its walk sheet) and
+Animation (the sprite to move, the motion, the clip strip and the cycle
+playing). Export, the fourth screen, comes with the export formats in P7.
+Pixel images are always shown scaled by whole numbers with nearest
+neighbour, on a checkerboard so transparency shows; only a raw image too
+large for its place is shown smaller.
 
-The full shortcut table is written with the window (P6); Space generates, K
-keeps, F shows full size, R reruns with new seeds, Ctrl+S exports, `?` and Q
-as everywhere.
+What the window makes is a draft until it is kept. Drafts live beside the
+library, not in it; K moves one into the library with everything it rests
+on (a sprite's raw image, a sheet's sprites). Quitting with drafts that were
+not kept asks first. A character, a pose and an animation are made from
+kept sprites, so C and N keep the sprite first.
+
+The GPU runs one job at a time. While a sprite batch, a pose, a walk sheet,
+an animation or a download runs, the other screens can still be looked at,
+and re-finishing (a new size, palette, loop) still works, since it needs no
+GPU; Space on another screen says what it waits for.
+
+When the engine or the default image model is missing, the Sprites and
+Characters screens show what to do: the GPU, its video memory, the RAM and
+the disk; the files to download with each licence and its class; and a
+Download button. The Animation screen does the same for the video model,
+with the RAM it needs and what this machine has.
+
+Shortcuts (`?` shows those of the screen shown):
+
+| Key | Everywhere |
+|---|---|
+| `1` `2` `3` | Sprites, Characters, Animation |
+| Space | The screen's main action: draw four sprites, four poses, or animate |
+| R | The last job of the screen again, with new seeds |
+| ← → ↑ ↓ | Move between drafts, or between a sheet's cells |
+| K | Keep the selected draft in the library |
+| F | Show the selected draft full size; again or Esc to close |
+| O | Show the raw image, as the model drew it, instead of the sprite |
+| Esc | Close what is open, leave a text field, or stop the running job |
+| `?` | Show or hide the shortcuts |
+| Q | Quit; asks first while a job or a download runs, or drafts were not kept |
+
+| Key | Sprites |
+|---|---|
+| E | Edit the description; Enter in it draws, Esc leaves it |
+| `-` `=` | A smaller or larger sprite (16, 24, 32, 48, 64, 96, 128); the drafts not kept are finished again at once |
+| P, Shift+P | The next or previous palette; the drafts not kept are finished again at once |
+| B | Draw on green instead of magenta, or back (for magenta and pink subjects) |
+| C | Keep the selected sprite and make it a character |
+| N | Keep the selected sprite and animate it |
+
+| Key | Characters |
+|---|---|
+| Page Up, Page Down | The previous or next character |
+| D, Shift+D | The next or previous direction |
+| P, Shift+P | The next or previous pose the direction has |
+| Space | Draw four candidates of the pose, best first |
+| W | Draw the 4x4 walk sheet (about two and a half minutes) |
+| `[` `]` | Put the previous or next candidate in the selected cell of the sheet |
+| N | Keep the selected pose and animate it |
+
+| Key | Animation |
+|---|---|
+| Page Up, Page Down | The previous or next sprite |
+| M, Shift+M | The next or previous motion |
+| Space | Animate: a clip and a cycle, after the estimate and the memory shown |
+| `[` `]` | Move the cycle's first frame |
+| `-` `=` | A shorter or longer loop |
+| `,` `.` | Fewer or more frames kept |
+| B | Play forward only, or forward and back |
 
 ## 9. Licences
 

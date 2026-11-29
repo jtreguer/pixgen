@@ -569,7 +569,8 @@ QString summary() {
               "  pixelate   Turn an AI image or a clip's frames into pixel-art sprites\n"
               "  palette    Print, convert or extract a palette\n"
               "  doctor     Check the engine, the GPU, memory and the installed models\n"
-              "  models     List the models and LoRAs, or download one\n\n"
+              "  models     List the models and LoRAs, or download one\n"
+              "  open       Open the window (the same as pixgen alone)\n\n"
               "pixgen <command> --help describes a command.");
 }
 
@@ -598,6 +599,17 @@ int run(const QStringList &arguments) {
         return doctor(arguments);
     if (command == "models")
         return models(arguments);
+    // The window is `pixgen` or `pixgen open [screen]`; main() starts it.
+    // Here are the forms it did not take.
+    if (command == "open") {
+        const QString usage = tr("Usage: pixgen open [sprites | characters | animation]\n\n"
+                                 "Opens the window, on the screen named.");
+        if (arguments.contains("--help") || arguments.contains("-h")) {
+            print(stdout, usage);
+            return Ok;
+        }
+        return fail(usage, Usage);
+    }
     if (command == "--version" || command == "version") {
         print(stdout, QStringLiteral("pixgen %1").arg(QCoreApplication::applicationVersion()));
         return Ok;

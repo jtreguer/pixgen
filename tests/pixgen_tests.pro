@@ -1,6 +1,6 @@
 # Qt Test suite for pixgen. The sources under test are compiled straight in,
 # so the tests see the same code as the app without linking the app itself.
-QT += core gui testlib network concurrent
+QT += core gui testlib network concurrent qml quick quickcontrols2
 
 CONFIG += c++17 testcase console
 CONFIG -= app_bundle
@@ -39,7 +39,17 @@ HEADERS += \
     ../src/pixel/oklab.h \
     ../src/pixel/palette.h \
     ../src/pixel/sheet.h \
-    ../src/pixel/temporal.h
+    ../src/pixel/temporal.h \
+    ../src/jobsettings.h \
+    ../src/drafts.h \
+    ../src/backend.h \
+    ../src/desk.h \
+    ../src/spritedesk.h \
+    ../src/characterdesk.h \
+    ../src/animationdesk.h \
+    ../src/pixelimage.h \
+    ../src/theme.h \
+    ../src/translator.h
 
 # main.cpp is left out: the test binary has its own main(). The CLI is tested
 # through the built app (PIXGEN_BINARY, set by bin/test), as limgen does.
@@ -50,6 +60,7 @@ SOURCES += \
     sprite_tests.cpp \
     pose_tests.cpp \
     animation_tests.cpp \
+    window_tests.cpp \
     ../src/cli.cpp \
     ../src/catalogue.cpp \
     ../src/climodels.cpp \
@@ -77,6 +88,16 @@ SOURCES += \
     ../src/pixel/oklab.cpp \
     ../src/pixel/palette.cpp \
     ../src/pixel/sheet.cpp \
-    ../src/pixel/temporal.cpp
+    ../src/pixel/temporal.cpp \
+    ../src/jobsettings.cpp \
+    ../src/drafts.cpp \
+    ../src/backend.cpp \
+    ../src/desk.cpp \
+    ../src/spritedesk.cpp \
+    ../src/characterdesk.cpp \
+    ../src/animationdesk.cpp \
+    ../src/pixelimage.cpp \
+    ../src/theme.cpp \
+    ../src/translator.cpp
 
 RESOURCES += ../src/resources.qrc

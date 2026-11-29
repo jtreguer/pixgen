@@ -6,6 +6,7 @@
 #include "catalogue.h"
 #include "character.h"
 #include "job.h"
+#include "jobsettings.h"
 #include "library.h"
 #include "pose.h"
 #include "sdcppengine.h"
@@ -35,29 +36,8 @@ Character findCharacter(const QString &id, int *status) {
     return c;
 }
 
-// A pose's settings from a character: its description, reference, finish,
-// background and, unless --lora says otherwise, its LoRAs. Returns a
-// message when the character's raw image is gone.
 QString poseSettings(const Character &character, SpriteSettings &settings) {
-    const LibraryEntry raw = Library().find(character.rawId);
-    if (!raw.isValid())
-        return tr("The raw image %1 of character %2 is no longer in the library.").arg(character.rawId, character.id);
-    settings.description = character.description;
-    settings.recipe = character.recipe;
-    if (!Prompt::backgroundFromId(character.background, &settings.background))
-        settings.background = Prompt::Background::Magenta;
-    if (!settings.loras) {
-        QList<LoraChoice> loras;
-        for (const auto &lora : character.loras)
-            loras << LoraChoice{lora.first, lora.second};
-        settings.loras = loras;
-    }
-    PoseSettings pose;
-    pose.character = character.id;
-    pose.referenceId = raw.id;
-    pose.referenceImage = raw.image;
-    settings.pose = pose;
-    return {};
+    return JobSettings::forPose(character, Library(), settings);
 }
 
 int characterNew(const QStringList &arguments) {
@@ -188,10 +168,7 @@ int pose(const QStringList &arguments) {
     if (const QString why = poseSettings(character, settings); !why.isEmpty())
         return fail(why);
     PoseSettings &pose = *settings.pose;
-    pose.direction = direction;
-    pose.pose = poseName;
-    pose.view = spec.view;
-    pose.action = spec.action;
+    JobSettings::setPose(pose, direction, poseName);
     if (command.isSet("template")) {
         const QString file = command.value("template");
         if (!QFileInfo(file).isFile())
@@ -199,9 +176,6 @@ int pose(const QStringList &arguments) {
         pose.templateImage = QFileInfo(file).absoluteFilePath();
         pose.templateName = QFileInfo(file).fileName();
         pose.ownTemplate = true;
-    } else {
-        pose.templateName = spec.templateName;
-        pose.templateImage = Pose::templatePath(spec.templateName);
     }
 
     const QString program = engineProgram(command, &status);

@@ -1,0 +1,10 @@
+{
+  "%n drafts were not kept. Quitting removes them; K keeps a draft.": {
+    "one": "%n draft was not kept. Quitting removes it; K keeps a draft.",
+    "other": "%n drafts were not kept. Quitting removes them; K keeps a draft."
+  },
+  "%1 is a character now, with %n colours.": {
+    "one": "%1 is a character now, with %n colour.",
+    "other": "%1 is a character now, with %n colours."
+  }
+}

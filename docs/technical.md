@@ -10,7 +10,8 @@ Status: written at step 0, corrected by P0's measurements (sections 4 and
 layer (sections 3 and 4) and `doctor` and `models` (section 9); P3 the
 prompt, the job and the library (section 3), the sidecars (section 8) and
 `sprite` and `refinish` (section 9); P4 characters, poses and walk sheets
-(sections 3, 4, 8 and 9); P5 clips and cycles (the same sections).
+(sections 3, 4, 8 and 9); P5 clips and cycles (the same sections); P6
+the window (sections 2, 3, 7, 9 and 11).
 
 ## 1. Stack
 
@@ -29,12 +30,19 @@ prompt, the job and the library (section 3), the sidecars (section 8) and
 ```text
 pixgen.pro
 bin/build  bin/test  bin/install  bin/fake-sd-cli      as in limgen
-src/main.cpp            app setup; `pixgen open` starts the window
+src/main.cpp            app setup; `pixgen` or `pixgen open [screen]` starts the window
 src/cli.{h,cpp}         the dispatcher and pixelate, palette (section 9)
 src/climodels.cpp       doctor and models
 src/clisprite.cpp       sprite and refinish
 src/clisupport.h        what the commands share: exit codes, printing, the option parser
-src/backend.{h,cpp}     window state for QML
+src/backend.{h,cpp}     the window's shared state for QML: engine, models, downloads, drafts, the GPU
+src/desk.{h,cpp}        what the screens' desks share: the running job, its estimate, whether the next can run
+src/spritedesk.{h,cpp}  the Sprites screen's state and actions
+src/characterdesk.{h,cpp}  the Characters screen's
+src/animationdesk.{h,cpp}  the Animation screen's
+src/drafts.{h,cpp}      the window's drafts: a library of its own, and keeping into the real one
+src/pixelimage.{h,cpp}  the QML item that shows pixel images at whole zooms on a checkerboard
+src/jobsettings.{h,cpp} settings for sprite, pose and clip jobs, shared by the commands and the window
 src/pixel/grid.{h,cpp}      fixed-factor reduction, grid detection (pure)
 src/pixel/key.{h,cpp}       background keying and alpha threshold (pure)
 src/pixel/oklab.{h,cpp}     sRGB <-> OKLab, distances (pure)
@@ -60,11 +68,12 @@ src/motion.{h,cpp}      motions, their words, and the clip's start and end frame
 src/clianimate.cpp      animate and cycle
 src/job.{h,cpp}         one generation from the checks to the library, shared by window and CLI   (from limgen's Batch, reworked)
 src/config.{h,cpp}  src/timings.{h,cpp}  src/theme.{h,cpp}  src/translator.{h,cpp}   (from limgen)
-src/*.qml               the window
+src/*.qml               the window: Main, TopBar, SetupPanel, the three screens, DraftTile, FullView, HelpOverlay
 src/models.json         the catalogue, compiled in
 src/templates/          pose templates drawn for pixgen by bench/draw-templates (CC0), compiled in
 src/i18n/<code>.json
 tests/main.cpp  tests/pixgen_tests.{pro,cpp} (P1)  tests/engine_tests.cpp (P2)  tests/sprite_tests.cpp (P3)
+tests/pose_tests.cpp (P4)  tests/animation_tests.cpp (P5)  tests/window_tests.cpp (P6)
 tests/bench-tools.sh  tests/data/
 bench/                  P0 spike: file list, fetch, run, test sprites
 ```
@@ -109,10 +118,14 @@ Copied with their tests, then changed where this section says. limgen's
   target and renamed into place, never overwritten, never modified
   afterwards. A raw image is the engine's PNG copied byte for byte; a sprite
   is saved from the finish. Ids as in limgen: the UTC date and six random
-  hex digits (`2026-11-29-a3f9c1`). Discarding drafts, as limgen's window
-  does, comes with the window (P6).
+  hex digits (`2026-11-29-a3f9c1`). `take()` moves an entry of another
+  library (the window's drafts) into this one, its files renamed with its
+  id unchanged, so keeping a draft writes nothing new; an id already here
+  is refused. limgen's discarding is not needed: drafts never enter the
+  library until kept.
 - **Config, Timings, Theme, Translator.** As in limgen, with pixgen's
-  settings and paths.
+  settings and paths. Config also keeps the window's sprite size, palette
+  and background.
 
 ### New
 
@@ -209,6 +222,67 @@ Copied with their tests, then changed where this section says. limgen's
   frames kept spread over it, and filed as one row of sprites with an
   atlas (kind `cycle`). `pixgen cycle` makes another from the same clip
   without the GPU.
+- **Job settings.** What a sprite, a pose and a clip job are given, built
+  the same way for the commands and the window: the default recipe of a
+  sprite, a pose's settings from a character (its description, reference,
+  recipe, background and LoRAs), and a clip's from a sprite (its
+  character's recipe and description when it has one, else its own, with
+  its palette locked). The commands read their options on top.
+
+### The window (P6)
+
+- **Drafts.** The window's jobs file into a library of their own,
+  `$XDG_DATA_HOME/pixgen/drafts/<session>/`, held by
+  `<session>.lock` while the window runs. Keeping a draft moves it into the
+  library (`Library::take`) after everything it rests on that is still a
+  draft: a sprite's raw image (`source`), a sheet's sprites (`cells`), a
+  cycle's clip (`source`), a clip's sprite (`references`); each of those
+  in turn. Nothing is copied or rewritten, so library entries stay as they
+  were written. A window removes the folders of sessions whose lock no one
+  holds (a window that closed or crashed) when it starts, and its own when
+  it closes. Quitting while drafts are shown and not kept asks first.
+- **Backend.** The state the screens share: the engine probe (off the UI
+  thread, as in limgen), the GPU and memory, the catalogue, the setup and
+  downloads (the image model's first level and its default LoRAs, or the
+  video model's, the same files `pixgen models pull` fetches, with each
+  licence and its class), the drafts, the library and the characters, the
+  status line, and the GPU: one job at a time, whichever screen started it.
+- **Desks.** One QObject per screen (`sprites`, `characters`, `animation`
+  in QML), each holding its settings, its job (a `Job` or `SheetJob`, the
+  same classes the commands run), and its drafts as a list of maps for
+  QML. A job is prepared (`Job::prepare`) whenever its settings change, so
+  the screen shows the estimate, the memory needed and available, or why
+  it cannot run, before Space starts it; the check runs on a worker thread,
+  since it asks `nvidia-smi` for the free video memory. Re-finishing
+  (`Job::finishRaw`, `Job::makeCycle`) runs on a worker thread too, one at a
+  time, the latest request winning, and files new drafts; a sheet is
+  assembled again (`SheetJob::assemble`) on the UI thread, which takes a
+  moment for sixteen small sprites. Keeping waits while a re-finish reads
+  the files it would move.
+  - Sprites: four images, each filed as a raw image and a sprite. A new size
+    or palette finishes the raw images of the drafts not kept again; a kept
+    sprite stays as it was kept. K keeps; C keeps and
+    makes a character (a name is asked, the id is made from it); N keeps
+    and opens the sprite in Animation.
+  - Characters: the characters, the selected one's kept sprites, sheets and
+    cycles, and either four pose candidates (ranked, near-copies marked) or
+    a walk sheet (`SheetJob`, two candidates a pose). `[` and `]` put
+    another candidate of its run in a cell, and the sheet is assembled
+    again from the cells.
+  - Animation: the library's sprites at most 384 px a side, a motion and a
+    frame count; the clip as a strip of frames with the cycle's frames
+    marked, and the cycle playing at its frames' durations. A new first
+    frame, loop length, number of frames kept or playing order makes the
+    cycle again from the clip.
+- **PixelImage.** A `QQuickPaintedItem` that draws a PNG (or a rectangle of
+  it: one frame of a cycle or a clip) at the largest whole zoom that fits,
+  with nearest neighbour, on a checkerboard; an image larger than its place
+  is drawn smaller and smoothed. Library files never change, so decoded
+  images are cached by path.
+- **Theme, Translator.** From limgen (Omacut's pattern): the accent and
+  Hyprland's rounding followed live, the Omarchy language followed live,
+  catalogs in `src/i18n/` (added in P7; until then every string is
+  English, through `qsTr()` and `tr()`).
 
 ## 4. Engine
 
@@ -421,13 +495,14 @@ see between flat patches.
 
 | Path | Contents |
 |---|---|
-| `~/.config/pixgen/config.json` | `engine`, the backend whose build runs (P2); later the chosen model, LoRAs, sizes, palette and finish defaults |
+| `~/.config/pixgen/config.json` | `engine`, the backend whose build runs (P2); the window's `size`, `palette` (a file name in the palettes folder, or empty for extracted) and `background` (P6) |
 | `~/.local/share/pixgen/models/<folder>/` | downloaded and derived files (`PIXGEN_MODELS` overrides); `<file>.part` while downloading or deriving |
 | `~/.local/share/pixgen/models/.download.lock` | held while a pull runs, so two pixgen processes never write the same file |
 | `~/.local/share/limgen/models/<folder>/` | read only: shared files are used from here when present at the right size (`LIMGEN_MODELS` overrides) |
-| `~/.local/share/pixgen/library/<yyyy-mm>/<id>.png` and `.json` | raw images and sprites (P3); sheets and cycle frames later; with sidecars |
+| `~/.local/share/pixgen/library/<yyyy-mm>/<id>.png` and `.json` | raw images, sprites, sheets, clips and cycles, with sidecars |
+| `~/.local/share/pixgen/drafts/<session>/` and `<session>.lock` | the window's drafts until kept, laid out like the library; removed when no window holds the lock |
 | `~/.local/share/pixgen/characters/<id>.json` | characters, written once |
-| `~/.local/share/pixgen/palettes/` | the user's saved palettes (`.gpl`) |
+| `~/.local/share/pixgen/palettes/` | the user's palettes (`.gpl`, `.hex`, `.txt`), offered in the window's palette choice |
 | `~/.local/state/pixgen/bench.json` | measured timings, for estimates |
 | `~/.cache/pixgen/job-<random>/` | a running job's files; removed after |
 | `/usr/lib/limgen/<backend>/sd-cli` | the engine, from limgen's engine packages; `PIXGEN_ENGINE_DIR` or `LIMGEN_ENGINE_DIR` name another folder of `<backend>/sd-cli` or `<backend>/bin/sd-cli` (limgen's development builds), and `PIXGEN_SD_CLI` one program |
@@ -661,7 +736,11 @@ Planned:
 | `pixgen character new|list|show`, `pixgen pose`, `pixgen sheet` | P4, built |
 | `pixgen animate`, `pixgen cycle` | P5, built |
 | `pixgen export <id> --format sheet|frames|gif`, `pixgen licences <id>` | P7 |
-| `pixgen open [screen]` | P6 |
+| `pixgen open [sprites|characters|animation]` | P6, built |
+
+Built in P6: `pixgen` with no command, or `pixgen open`, starts the
+window; `pixgen open characters` (or `sprites`, `animation`) opens on that
+screen. Anything else after `open` is answered as a command (exit 2).
 
 Exit codes as in `CLAUDE.md`.
 
@@ -675,7 +754,8 @@ of its own. Desktop file, icon, translations as in limgen.
 
 - `bin/test` builds and runs the Qt tests offscreen, then
   `tests/bench-tools.sh`. `tests/main.cpp` runs every test class
-  (`PixgenTests` for P1, `EngineTests` for P2, `SpriteTests` for P3, `PoseTests` for P4, `AnimationTests` for P5);
+  (`PixgenTests` for P1, `EngineTests` for P2, `SpriteTests` for P3, `PoseTests` for P4, `AnimationTests` for P5,
+  `WindowTests` for P6);
   `bin/test <name>` runs one test from whichever class has it.
 - Pixel modules: tests on small images drawn in code (a 4x4 checker
   enlarged 8x with noise added, a figure on magenta with a white enclosed
@@ -713,6 +793,11 @@ of its own. Desktop file, icon, translations as in limgen.
   `PIXGEN_DRM_ROOT`, `PIXGEN_MEMINFO`, `XDG_CONFIG_HOME`, and from P3
   `XDG_DATA_HOME` (the library), `XDG_STATE_HOME` (timings) and
   `XDG_CACHE_HOME` (job folders).
+- The window: the drafts and `Library::take` on made-up entries; the desks
+  driven through their properties and slots with `bin/fake-sd-cli`, as QML
+  would (a batch, keeping, a character, a pose, a sheet and a cell swap, an
+  animation and a new cycle, one GPU job at a time); `Main.qml` loaded
+  offscreen with every screen shown, failing on any QML warning.
 - Real engine runs are manual and recorded in `models.md`.
 
 ## 12. Milestones
@@ -725,7 +810,7 @@ of its own. Desktop file, icon, translations as in limgen.
 | P3 | Done: Prompt, Job, Library, Timings; `pixgen sprite`, `pixgen refinish`. klein 4B at Q4_0 measured against Q8_0 (`models.md` section 5). |
 | P4 | Done: Character, pose templates, sheets; `pixgen character`, `pixgen pose`, `pixgen sheet`. Poses measured (`models.md` section 5). |
 | P5 | Done: clip jobs, cycles; `pixgen animate`, `pixgen cycle`. Motions measured (`models.md` section 5). |
-| P6 | The window. |
+| P6 | The window: three screens (section 3), drafts, setup and downloads; `pixgen open`. |
 | P7 | Export formats, `pixgen licences`, packaging, translations, README, `v0.1.0`. |
 | P8 | Optional extras in separate processes: RD Flow 64 (non-commercial, opt-in), BiRefNet matting, the Girona inbetweener, Z-Image Turbo with tarn59 as a second style. |
 

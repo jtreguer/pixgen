@@ -7,6 +7,7 @@
 #include "catalogue.h"
 #include "character.h"
 #include "job.h"
+#include "jobsettings.h"
 #include "library.h"
 #include "sdcppengine.h"
 
@@ -227,17 +228,7 @@ int report(const QList<SpriteResult> &results, QJsonObject json, bool asJson) {
 
 using namespace Support;
 
-namespace {
-
-// The recipe a sprite starts from: the default size, everything else as
-// the finish has it.
-FinishRecipe spriteRecipe() {
-    FinishRecipe recipe;
-    recipe.grid.longest = Job::defaultSpriteSize;
-    return recipe;
-}
-
-} // namespace
+using JobSettings::spriteRecipe;
 
 int sprite(const QStringList &arguments) {
     Command command("sprite",

@@ -30,7 +30,9 @@ templates and walk sheets (`src/character.cpp`, `src/pose.cpp`,
 `src/sheetjob.cpp`, `src/templates/`) with `pixgen character`, `pixgen
 pose` and `pixgen sheet`, is done. P5, animation with Wan 2.2 (`src/motion.cpp`,
 clips and cycles in `src/job.cpp`) with `pixgen animate` and `pixgen cycle`,
-is done. P6 (the window) is next.
+is done. P6, the window (`src/backend.cpp`, `src/desk.cpp` and the three
+desks, `src/drafts.cpp`, `src/pixelimage.cpp`, `src/*.qml`) with `pixgen`
+and `pixgen open`, is done. P7 (export, packaging, translations) is next.
 
 | # | Deliverable |
 |---|---|
@@ -97,6 +99,7 @@ These exist from P1 on:
 ```
 bin/build      # qmake6 + make into build/pixgen
 bin/test       # builds, runs the Qt tests offscreen (CLI tests through PIXGEN_BINARY), then tests/bench-tools.sh
+build/pixgen [open [sprites|characters|animation]]   # the window
 build/pixgen pixelate <image or folder>... [--size N] [--pick N] [--preview K] [--json]
 build/pixgen palette <file, colours or images> [--output FILE.gpl]
 build/pixgen doctor [--json]                     # engine, GPU, memory, installed models

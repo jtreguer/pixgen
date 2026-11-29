@@ -5,6 +5,7 @@
 #include "catalogue.h"
 #include "character.h"
 #include "job.h"
+#include "jobsettings.h"
 #include "library.h"
 #include "motion.h"
 #include "sdcppengine.h"
@@ -113,41 +114,14 @@ int animate(const QStringList &arguments) {
     const LibraryEntry sprite = library.find(command.arguments().first());
     if (!sprite.isValid() || sprite.kind() != "sprite")
         return command.usage(tr("No sprite %1 in the library %2.").arg(command.arguments().first(), library.directory()));
-    const QJsonObject &m = sprite.metadata;
-    QString direction = command.isSet("direction") ? command.value("direction")
-                                                   : m.value("pose").toObject().value("direction").toString("front");
+    QString direction = command.isSet("direction") ? command.value("direction") : JobSettings::directionOf(sprite);
     if (!QStringList{"front", "back", "left", "right"}.contains(direction))
         return command.usage(tr("--direction must be front, back, left or right: %1").arg(direction));
 
-    // The sprite's look: its character's, when it has one, so every clip of
-    // a character keeps the character's palette; else the sprite's own.
-    FinishRecipe recipe;
-    QString error;
-    const QString characterId = m.value("character").toString();
-    if (!characterId.isEmpty()) {
-        const Character character = Characters().find(characterId, &error);
-        if (!character.isValid())
-            return fail(tr("Sprite %1 is of the character %2, which is no longer there.").arg(sprite.id, characterId));
-        recipe = character.recipe;
-        settings.description = character.description;
-    } else {
-        if (!recipeFromJson(m.value("finish").toObject(), &recipe, &error))
-            return fail(tr("Sprite %1: %2").arg(sprite.id, error));
-        const QList<QRgb> palette = Palette::parse(m.value("palette").toObject().value("colors").toVariant().toStringList().join(','));
-        if (palette.isEmpty())
-            return fail(tr("Sprite %1 has no palette to keep.").arg(sprite.id));
-        recipe.palette = palette;
-        settings.description = m.value("description").toString();
-    }
-    if (settings.description.trimmed().isEmpty())
-        return fail(tr("Sprite %1 has no description for the video model.").arg(sprite.id));
-    settings.recipe = recipe;
-    Prompt::backgroundFromId(m.value("background").toString("magenta"), &settings.background);
-    ClipSettings clip;
-    clip.sourceId = sprite.id;
-    clip.sourceImage = sprite.image;
-    clip.direction = direction;
-    clip.motion = Motion::spec(motionName, direction);
+    if (const QString why = JobSettings::forClip(sprite, Characters(), motionName, direction, settings);
+        !why.isEmpty())
+        return fail(why);
+    ClipSettings &clip = *settings.clip;
     if (command.isSet("words")) {
         if (command.value("words").trimmed().isEmpty())
             return command.usage(tr("--words needs some words."));
@@ -155,7 +129,6 @@ int animate(const QStringList &arguments) {
     }
     clip.frames = frames;
     clip.pick = pick;
-    settings.clip = clip;
 
     int status = Ok;
     const QString program = engineProgram(command, &status);
@@ -173,14 +146,8 @@ int animate(const QStringList &arguments) {
     const bool json = command.json();
     // A walk moves from a mid-stride sprite; from a standing one the model
     // hardly moves (docs/models.md section 5).
-    const QString pose = m.value("pose").toObject().value("pose").toString();
-    QString note;
-    if (motionName == "walk" && !command.isSet("words") && pose != "walk" && pose != "walk-b")
-        note = characterId.isEmpty()
-                   ? tr("A walk moves best from a mid-stride sprite; this one is not.")
-                   : tr("A walk moves best from a mid-stride sprite: pixgen pose %1 --direction %2 --pose walk makes "
-                        "one.")
-                         .arg(characterId, direction);
+    const QString note =
+        command.isSet("words") ? QString() : JobSettings::walkNote(sprite, motionName, direction, true);
     if (!json && !note.isEmpty())
         print(stderr, note);
     const double estimate = job.estimate();
@@ -265,12 +232,9 @@ int cycle(const QStringList &arguments) {
         return command.usage(tr("No clip %1 in the library %2.").arg(command.arguments().first(), library.directory()));
     if (command.isSet("pingpong") && command.isSet("forward"))
         return command.usage(tr("Give --pingpong or --forward, not both."));
-    const QJsonObject motion = clip.metadata.value("motion").toObject();
     const int frameCount = clip.metadata.value("frames").toInt();
-    CycleChoice choice;
-    choice.motion = motion.value("motion").toString();
-    choice.pick = motion.value("pick").toInt(6);
-    choice.pingpong = command.isSet("pingpong") || (!command.isSet("forward") && motion.value("pingpong").toBool());
+    CycleChoice choice = JobSettings::cycleChoice(clip);
+    choice.pingpong = command.isSet("pingpong") || (!command.isSet("forward") && choice.pingpong);
     bool ok = false;
     choice.start = command.value("start").toInt(&ok);
     if (!ok || choice.start < 0 || choice.start >= frameCount)

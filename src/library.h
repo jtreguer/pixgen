@@ -49,6 +49,13 @@ public:
     LibraryEntry addImage(const QString &kind, const QImage &image, QJsonObject metadata,
                           const QDateTime &created = QDateTime::currentDateTimeUtc(), QString *error = nullptr);
 
+    // Moves the entry `id` of another library (the window's drafts) into
+    // this one: its image, then its sidecar, renamed with the id unchanged,
+    // so nothing is written anew and the entry stays as it was made. An id
+    // already here is refused. Returns the entry in its new place, or an
+    // invalid one with *error set.
+    LibraryEntry take(const Library &from, const QString &id, QString *error = nullptr);
+
     LibraryEntry find(const QString &id) const;
     // Every entry, newest first. An image without its sidecar (a crash
     // between the two writes) is left out.

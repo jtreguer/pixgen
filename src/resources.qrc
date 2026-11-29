@@ -1,6 +1,17 @@
 <!DOCTYPE RCC>
 <RCC version="1.0">
 <qresource prefix="/">
+    <file>Main.qml</file>
+    <file>TopBar.qml</file>
+    <file>SetupPanel.qml</file>
+    <file>SpritesScreen.qml</file>
+    <file>CharactersScreen.qml</file>
+    <file>AnimationScreen.qml</file>
+    <file>DraftTile.qml</file>
+    <file>SheetView.qml</file>
+    <file>FullView.qml</file>
+    <file>HelpOverlay.qml</file>
+    <file alias="i18n/en.json">i18n/en.json</file>
     <file alias="models.json">models.json</file>
     <file alias="templates/arms-raised.png">templates/arms-raised.png</file>
     <file alias="templates/back-stand.png">templates/back-stand.png</file>
