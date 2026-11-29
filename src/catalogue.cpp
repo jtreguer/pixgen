@@ -54,6 +54,10 @@ ModelFolders ModelFolders::fromEnvironment() {
     return folders;
 }
 
+QJsonObject Licence::toJson() const {
+    return {{"id", id}, {"class", className(type)}, {"summary", summary}, {"url", url}};
+}
+
 QString Licence::className(LicenceClass type) {
     switch (type) {
     case LicenceClass::Sellable: return "sellable";

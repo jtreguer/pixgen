@@ -1,0 +1,135 @@
+#pragma once
+
+// One generation from the checks to the library, shared by the window and
+// the commands (docs/technical.md section 3). Adapted from limgen's Batch
+// (src/batch.h, MIT, commit 621d9e4). P3 makes still sprites; references
+// (P4) and clips (P5) extend it.
+
+#include <QElapsedTimer>
+#include <QJsonObject>
+#include <QList>
+#include <QObject>
+#include <memory>
+#include <optional>
+
+#include "catalogue.h"
+#include "finish.h"
+#include "hardware.h"
+#include "library.h"
+#include "prompt.h"
+#include "sdcppengine.h"
+
+// A LoRA asked for by id, at its catalogue strength unless one is given.
+struct LoraChoice {
+    QString id;
+    std::optional<double> strength;
+};
+
+struct SpriteSettings {
+    QString modelId; // empty: the catalogue's default image model
+    QString description;
+    // Unset: the LoRAs the catalogue uses by default with the model. Empty:
+    // none.
+    std::optional<QList<LoraChoice>> loras;
+    Prompt::Background background = Prompt::Background::Magenta;
+    int count = 4;
+    std::optional<quint32> seed; // random when unset; each next image gets one more
+    bool previews = false;       // the window shows them; commands do not
+    // How the raw images become sprites: size, palette and the rest.
+    FinishRecipe recipe;
+    // The file a given palette was read from, for the sidecar; empty for
+    // colours typed out or an extracted palette.
+    QString paletteFile;
+};
+
+// One image of a job: its raw image, always filed, and the sprite made from
+// it, unless the finish failed (then `error` says why, and the raw image can
+// be finished again with other settings).
+struct SpriteResult {
+    LibraryEntry raw;
+    LibraryEntry sprite;
+    quint32 seed = 0;
+    QString error;
+};
+
+class Job : public QObject {
+    Q_OBJECT
+
+public:
+    enum class Outcome { Ok, UnknownModel, UnknownLora, NotRunnable, Failed, Cancelled };
+    Q_ENUM(Outcome)
+
+    // The sprite size when none is asked for. The models draw 65 to 170
+    // pixels at 512x512 (docs/models.md section 5), so 64 keeps most of
+    // what they drew while being a size games use.
+    static constexpr int defaultSpriteSize = 64;
+
+    Job(const Catalogue &catalogue, const ModelFolders &folders, const Library &library = Library(),
+        const QString &engineProgram = SdCppEngine::defaultProgram(), QObject *parent = nullptr);
+    ~Job() override;
+
+    // Checks, in this order: the model is a known image model, every LoRA is
+    // known and was checked on it, the model's files and the LoRAs' are
+    // installed, the engine probe found a usable engine, the GPU has enough
+    // free video memory, and the machine enough available RAM. Then builds
+    // the engine request and the sidecar. Returns Ok, or the outcome with
+    // *message saying what is wrong and what to do.
+    Outcome prepare(const SpriteSettings &settings, const EngineProbe &probe, QString *message);
+    void start();
+    void cancel();
+    bool isRunning() const { return m_running; }
+
+    const CatalogueModel *model() const { return m_model; }
+    const ModelLevel *level() const { return m_level; }
+    const EngineRequest &request() const { return m_request; }
+    // The LoRAs of the run, with the strengths used.
+    QList<std::pair<const CatalogueLora *, double>> loras() const { return m_loras; }
+    // What every sidecar of the job shares: the description, prompt, model,
+    // LoRAs, engine and licences (docs/technical.md section 8).
+    QJsonObject record() const { return m_record; }
+    // How long the job will take on this machine, in seconds, from earlier
+    // jobs of the same model and backend; -1 when not known yet.
+    double estimate() const;
+
+    // Finishes a raw image of the library with `recipe` and files the
+    // sprite, its sidecar made from the raw image's with the finish, the
+    // palette and the grid added. pixgen refinish uses it too. On a failed
+    // finish nothing is filed and the result's error says why.
+    static SpriteResult finishRaw(Library &library, const LibraryEntry &raw, const FinishRecipe &recipe,
+                                  const QString &paletteFile = QString());
+
+signals:
+    void progress(int image, int step, int steps, double secondsPerStep);
+    void sampled(int image);
+    void preview(int image, const QString &path);
+    void finished(const QList<SpriteResult> &results);
+    void failed(Job::Outcome outcome, const QString &message);
+
+private:
+    void engineProgress(int image, int step, int steps, double secondsPerStep);
+    void engineFinished(const QStringList &images);
+    void engineFailed(const EngineError &error);
+    void recordTiming();
+    QString timingKey() const;
+    void cleanUp();
+
+    Catalogue m_catalogue;
+    ModelFolders m_folders;
+    Library m_library;
+    std::unique_ptr<SdCppEngine> m_engine;
+    const CatalogueModel *m_model = nullptr;
+    const ModelLevel *m_level = nullptr;
+    QList<std::pair<const CatalogueLora *, double>> m_loras;
+    FinishRecipe m_recipe;
+    QString m_paletteFile;
+    EngineRequest m_request;
+    QJsonObject m_record;
+    quint32 m_seed = 0;
+    QString m_backend;
+    Gpu m_gpu;
+    bool m_running = false;
+
+    QElapsedTimer m_clock;
+    qint64 m_lastSampledMs = -1;
+    QList<double> m_stepSeconds;
+};

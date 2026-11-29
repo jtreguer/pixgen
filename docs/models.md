@@ -7,8 +7,9 @@ models.md` and `research_notes/`; this document keeps what was decided and
 what was measured.
 
 Status: P0 (the engine spike) done on 27 November 2026. Section 5 holds its
-results, the decisions they led to, the catalogue P2 built from them, and
-P2's check against the real engine.
+results, the decisions they led to, the catalogue P2 built from them, P2's
+check against the real engine, and P3's comparison of klein at Q4_0 and
+Q8_0.
 
 ## 1. Requirements
 
@@ -314,7 +315,8 @@ and later jobs:
 
 | Model, level | Files | Free video memory | Available RAM |
 |---|---|---|---|
-| FLUX.2 klein 4B, q8_0 (default image) | Q8_0 weights, Qwen3-4B Q8_0, FLUX.2 VAE, taef2 | 5000 MiB | 9000 MiB |
+| FLUX.2 klein 4B, q4_0 (default image, from P3) | Q4_0 weights, Qwen3-4B Q4_K_M, FLUX.2 VAE, taef2 | 5000 MiB | 4000 MiB |
+| FLUX.2 klein 4B, q8_0 | Q8_0 weights, Qwen3-4B Q8_0, FLUX.2 VAE, taef2 | 5000 MiB | 9000 MiB |
 | FLUX.2 klein base 4B, q8_0 | Q8_0 weights and the same encoder, VAE and taef2 | 5000 MiB | 9000 MiB |
 | Wan 2.2 I2V A14B, q3_k_m (default video) | both Q3_K_M experts, umt5-xxl Q4_K_M, Wan 2.1 VAE | 6000 MiB | 18000 MiB |
 
@@ -329,8 +331,8 @@ and later jobs:
   are looked for at the same path in limgen's folder (limgen's own
   catalogue lists the Q4 files; its benchmark put the Q8_0 ones there too)
   and used from there when pixgen has no copy.
-- The klein Q4_0 level limgen uses is left out until P3 compares it with
-  Q8_0 for sprites.
+- The klein Q4_0 level limgen uses was left out until P3 compared it with
+  Q8_0 for sprites; it is now klein's first level (below).
 - The Limbicnation LoRA is downloaded as its ComfyUI file and renamed by
   pixgen into `limbicnation-pixel-art-flux2.safetensors` (the transform is
   `src/lorafile.cpp`; its output differs in bytes from P0's Python script,
@@ -354,9 +356,34 @@ Run through `SdCppEngine` itself, not the bench scripts, on 28 November 2026:
   reported in order. It found a parser bug, now fixed and tested: the
   closing line `generate_video completed in ...` was taken for a new start.
 
-#### Not measured in P0
+#### klein 4B at Q4_0 against Q8_0 (P3)
 
-- Klein at Q4_0 against Q8_0 for sprites (P3).
+Measured 29 November 2026 with `bench/stills` as in P0: the four subjects,
+four images each at 512x512, seed 42, adirik's LoRA at 1.0, the P0 prompt,
+the Vulkan engine.
+
+| Run | Weights, encoder | s per image (sampling) | Video memory peak | Resident peak | RAM taken (`MemAvailable`) |
+|---|---|---|---|---|---|
+| adirik-1.0 (P0) | Q8_0, Qwen3-4B Q8_0 | 2.20 | 6.4 GB | 15.8 GB | about 8 GB |
+| adirik-q4-1.0 | Q4_0, Qwen3-4B Q8_0 | 1.55 to 1.85 | 5.6 GB | 7.6 GB | about 4 GB |
+| adirik-q4q4-1.0 | Q4_0, Qwen3-4B Q4_K_M (limgen's level) | 1.55 to 1.60 | 5.6 GB | 4.9 GB | about 2.7 GB |
+
+Judged by eye on the contact sheets and on the sprites finished at 64 px:
+the three draw the same design for each seed, with blocks as even and the
+magenta as steady; the grid found differs by less than it differs between
+seeds (adirik knight 4.4 px at Q8_0, 4.2 px at Q4_0). No loss was visible at
+Q4_0, and Q8_0 drew a two-headed wolf at seed 43 where Q4_0 did not.
+
+Decision: klein 4B's first level is `q4_0` with the Q4_K_M encoder, the
+files and level limgen already uses, so a machine with limgen downloads
+nothing new for it. It is about 28% faster and leaves more memory for
+other programs. `q8_0` stays as the second level. klein base keeps Q8_0
+only; its Q4 files were not measured. `pixgen sprite` on the reference
+machine: 9.7 s for four 512x512 images with the weights in the page
+cache, 38 s for the first run after loading them from disk.
+
+#### Not measured yet
+
 - The CUDA engine for Wan; the Vulkan engine did everything here.
 - 49 and 81 frames, and sizes other than 384 for A14B.
 - Front and back walks, attacks and effects with A14B, and quadrupeds.

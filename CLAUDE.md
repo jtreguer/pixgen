@@ -22,7 +22,10 @@ decisions they led to are in `docs/models.md` section 5 (animation runs
 locally, so P5 stays in the plan). P1, the finish (`src/pixel/`,
 `src/finish.cpp`) with `pixgen pixelate` and `pixgen palette`, is done.
 P2, the engine layer (references, LoRAs, video, shared and derived model
-files) with `pixgen doctor` and `pixgen models`, is done. P3 is next.
+files) with `pixgen doctor` and `pixgen models`, is done. P3, still sprites
+end to end (`src/prompt.cpp`, `src/job.cpp`, `src/library.cpp`) with
+`pixgen sprite` and `pixgen refinish`, is done; klein 4B now runs at Q4_0
+first (`docs/models.md` section 5). P4 is next.
 
 | # | Deliverable |
 |---|---|
@@ -69,7 +72,7 @@ These exist from P0 on:
 ```
 bench/fetch [folder...]     # P0 model files into ~/.local/share/pixgen/models/ (about 32 GB)
 bench/run <name> -- <sd-cli args>     # one measured sd-cli run into build/bench/<name>/, a row in runs.tsv
-bench/stills <name> <model> <template> [lora:strength]   # four subjects x four images, contact sheet
+bench/stills <name> <model> <template> [lora:strength]   # four subjects x four images, contact sheet; model klein, klein-q4, klein-q4q4 or base
 bench/video <name> <a14b|ti2v> <start.png> <prompt> ...  # one Wan clip, GIF and frame sheet
 bench/rename-lora <in> <out>          # map a klein LoRA's diffusers names to ones sd-cli applies
 tests/bench-tools.sh [name]           # tests for the scripts above; no GPU, no network
@@ -93,7 +96,12 @@ build/pixgen pixelate <image or folder>... [--size N] [--pick N] [--preview K] [
 build/pixgen palette <file, colours or images> [--output FILE.gpl]
 build/pixgen doctor [--json]                     # engine, GPU, memory, installed models
 build/pixgen models [list | pull ID --yes]       # models and LoRAs with their licences
+build/pixgen sprite "<description>" [--size N] [--palette P] [--count N] [--json]   # raw images and sprites into the library
+build/pixgen refinish <id> [--size N] [--palette P] [--json]   # a new sprite from a library raw image, no GPU
 ```
+
+The library is `~/.local/share/pixgen/library/` (`XDG_DATA_HOME`); point
+`XDG_DATA_HOME` elsewhere to try `sprite` without filling it.
 
 On a machine without limgen's engine package, point pixgen at limgen's
 development builds: `PIXGEN_ENGINE_DIR=~/Work/dev/limgen/build/engine`.

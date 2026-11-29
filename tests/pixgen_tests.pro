@@ -23,6 +23,10 @@ HEADERS += \
     ../src/progress.h \
     ../src/sdcppengine.h \
     ../src/cli.h \
+    ../src/job.h \
+    ../src/library.h \
+    ../src/prompt.h \
+    ../src/timings.h \
     ../src/finish.h \
     ../src/pixel/cycle.h \
     ../src/pixel/grid.h \
@@ -38,9 +42,15 @@ SOURCES += \
     main.cpp \
     pixgen_tests.cpp \
     engine_tests.cpp \
+    sprite_tests.cpp \
     ../src/cli.cpp \
     ../src/catalogue.cpp \
     ../src/climodels.cpp \
+    ../src/clisprite.cpp \
+    ../src/job.cpp \
+    ../src/library.cpp \
+    ../src/prompt.cpp \
+    ../src/timings.cpp \
     ../src/config.cpp \
     ../src/hardware.cpp \
     ../src/lorafile.cpp \

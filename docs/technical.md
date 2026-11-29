@@ -7,7 +7,9 @@ document says "as in limgen", limgen's document is the reference.
 
 Status: written at step 0, corrected by P0's measurements (sections 4 and
 6). P1 built the finish (section 5) and its two commands; P2 the engine
-layer (sections 3 and 4) and `doctor` and `models` (section 9).
+layer (sections 3 and 4) and `doctor` and `models` (section 9); P3 the
+prompt, the job and the library (section 3), the sidecars (section 8) and
+`sprite` and `refinish` (section 9).
 
 ## 1. Stack
 
@@ -29,6 +31,7 @@ bin/build  bin/test  bin/install  bin/fake-sd-cli      as in limgen
 src/main.cpp            app setup; `pixgen open` starts the window
 src/cli.{h,cpp}         the dispatcher and pixelate, palette (section 9)
 src/climodels.cpp       doctor and models
+src/clisprite.cpp       sprite and refinish
 src/clisupport.h        what the commands share: exit codes, printing, the option parser
 src/backend.{h,cpp}     window state for QML
 src/pixel/grid.{h,cpp}      fixed-factor reduction, grid detection (pure)
@@ -49,13 +52,13 @@ src/sdcppengine.{h,cpp} Engine over sd-cli                                     (
 src/progress.{h,cpp}    sd-cli output to progress events (pure)                (from limgen, extended)
 src/library.{h,cpp}     raw images, sprites, sheets, cycles, characters        (from limgen, reworked)
 src/character.{h,cpp}   a character: reference, palette, description
-src/job.{h,cpp}         one generation from the checks to the library, shared by window and CLI
+src/job.{h,cpp}         one generation from the checks to the library, shared by window and CLI   (from limgen's Batch, reworked)
 src/config.{h,cpp}  src/timings.{h,cpp}  src/theme.{h,cpp}  src/translator.{h,cpp}   (from limgen)
 src/*.qml               the window
 src/models.json         the catalogue, compiled in
 src/templates/          pose templates drawn for pixgen (CC0)
 src/i18n/<code>.json
-tests/main.cpp  tests/pixgen_tests.{pro,cpp} (P1)  tests/engine_tests.cpp (P2)
+tests/main.cpp  tests/pixgen_tests.{pro,cpp} (P1)  tests/engine_tests.cpp (P2)  tests/sprite_tests.cpp (P3)
 tests/bench-tools.sh  tests/data/
 bench/                  P0 spike: file list, fetch, run, test sprites
 ```
@@ -94,9 +97,14 @@ Copied with their tests, then changed where this section says. limgen's
   licence notice. Limbicnation's LoRA needs this (P0).
 - **Hardware.** Adds total and available system RAM (`/proc/meminfo`
   `MemAvailable`), since Wan's weights stream from RAM.
-- **Library.** Reworked for pixgen's kinds of entry (section 8): raw image,
-  sprite, sheet, clip, cycle, character. Same rules: entries written beside
-  their target and renamed into place, never modified afterwards.
+- **Library.** Reworked for pixgen's kinds of entry (section 8): raw image
+  and sprite from P3; sheet, clip and cycle come with P4 and P5, characters
+  in their own folder (section 7). Same rules: entries written beside their
+  target and renamed into place, never overwritten, never modified
+  afterwards. A raw image is the engine's PNG copied byte for byte; a sprite
+  is saved from the finish. Ids as in limgen: the UTC date and six random
+  hex digits (`2026-11-29-a3f9c1`). Discarding drafts, as limgen's window
+  does, comes with the window (P6).
 - **Config, Timings, Theme, Translator.** As in limgen, with pixgen's
   settings and paths.
 
@@ -108,15 +116,38 @@ Copied with their tests, then changed where this section says. limgen's
   palette, dither, alpha threshold) applied to one raw image, or to a list
   of frames with the temporal hold. Stored with every sprite so it can be
   applied again.
-- **Prompt.** Builds the model prompt from the description, the sprite words
-  the LoRA expects, the key colour ("on a flat solid magenta background"),
-  the view ("side view", "facing left") and the LoRA tags
+- **Prompt.** Builds the model prompt from the description, the trigger
+  words of the LoRAs used, and the key colour, in the wording P0 measured:
+  `PXART4. A pixel art sprite of <description>, game asset, full body,
+  centered, on a flat solid magenta background`. When a trigger already
+  says "pixel art sprite" (Limbicnation's), the description follows it
+  after a comma instead, as P0 asked that LoRA. The description is cleaned
+  (spaces collapsed, trailing full stops and commas dropped). The key colour
+  is magenta, or green for magenta and pink subjects (`--background`). The
+  view ("side view", "facing left") comes with poses (P4). LoRA tags
   (`<lora:NAME:STRENGTH>`, `<lora:|high_noise|NAME:STRENGTH>` for Wan's
-  high-noise expert).
+  high-noise expert) are added by `SdCppEngine` from the request.
 - **Character.** Reference raw image and sprite, locked palette,
   description. Every pose, sheet and cycle points to its character.
-- **Job.** Like limgen's `Batch`: checks (engine, files, video memory, RAM),
-  the engine run, the finish, the library, for every kind of generation.
+- **Job.** Like limgen's `Batch`, for every kind of generation; P3 makes
+  still sprites. Checks, in order: the model is a known image model; each
+  LoRA is known, was checked on that model and is asked for once (the
+  model's default LoRAs when none are named, none with `--lora none`); the
+  first level whose files are all installed is used (klein 4B: `q4_0`, then
+  `q8_0`); the LoRA files are installed; the engine probe found a usable
+  engine; free video memory and `MemAvailable` reach the level's
+  `minFreeMiB` and `minFreeRamMiB`. Each refusal says what to do. Then one
+  engine run draws `count` raw images at the model's native size (512x512
+  for klein), seeds counting up from the first. Each raw image is filed,
+  then finished with the recipe into a sprite filed with `source` pointing
+  at it; a finish that fails (everything keyed out, say) keeps the raw image
+  and reports why, so `refinish` can try other settings. When the library
+  cannot take a raw image (a full disk), the images already filed are
+  reported with that error and the rest are dropped. The job's files
+  live in `~/.cache/pixgen/job-<random>/` and are removed afterwards,
+  however the job ends. Timings are measured and blended as in limgen
+  (`bench.json`, per model, level and backend) for the estimate printed
+  before a run.
 
 ## 4. Engine
 
@@ -294,9 +325,10 @@ see between flat patches.
   at Q3_K_M is about 14.4 GB of experts, 3.7 GB of text encoder (umt5-xxl at
   Q4_K_M) and 0.25 GB of VAE. In P0 a clip took `MemAvailable` from 22 to
   23 GB down to about 4 GB, so the level's `minFreeRamMiB` is 18000; below
-  it pixgen refuses with exit 3 and the figures. A klein job takes up
-  to about 9 GB of `MemAvailable` (its level's `minFreeRamMiB` is 9000) and
-  never runs beside a Wan job.
+  it pixgen refuses with exit 3 and the figures. A klein job at Q8_0
+  takes up to about 9 GB of `MemAvailable` (its level's `minFreeRamMiB` is
+  9000), at Q4_0 with the Q4_K_M encoder about 2.7 GB (4000), and never runs
+  beside a Wan job.
 - Weight pages are memory-mapped and count in the engine's resident size
   (38 GB for a Wan run), so resident size is no guide; `MemAvailable` is.
 
@@ -308,7 +340,7 @@ see between flat patches.
 | `~/.local/share/pixgen/models/<folder>/` | downloaded and derived files (`PIXGEN_MODELS` overrides); `<file>.part` while downloading or deriving |
 | `~/.local/share/pixgen/models/.download.lock` | held while a pull runs, so two pixgen processes never write the same file |
 | `~/.local/share/limgen/models/<folder>/` | read only: shared files are used from here when present at the right size (`LIMGEN_MODELS` overrides) |
-| `~/.local/share/pixgen/library/<yyyy-mm>/<id>.png` and `.json` | raw images, sprites, sheets, cycle frames, with sidecars |
+| `~/.local/share/pixgen/library/<yyyy-mm>/<id>.png` and `.json` | raw images and sprites (P3); sheets and cycle frames later; with sidecars |
 | `~/.local/share/pixgen/characters/<id>.json` | characters |
 | `~/.local/share/pixgen/palettes/` | the user's saved palettes (`.gpl`) |
 | `~/.local/state/pixgen/bench.json` | measured timings, for estimates |
@@ -319,14 +351,42 @@ All honour the XDG variables.
 
 ## 8. Metadata
 
-One JSON sidecar per library entry: `id`, `kind` (`raw`, `sprite`, `sheet`,
-`clip`, `cycle`), `created`, `character` (or null), `prompt`, `seed`,
-`model` and `level` with file checksums, `loras` (name, strength, expert,
-licence class), `references` (library ids or template names), `finish` (the
-recipe), `palette` (hex list and its source), `engine` (name, version,
-backend), `source` (the raw image or clip it was made from), and `licences`:
-every model, LoRA and template involved with its SPDX id or terms and
-class. Written once, never changed.
+One JSON sidecar per library entry, written once and never changed:
+
+- `id`, `kind` (`raw`, `sprite`; later `sheet`, `clip`, `cycle`),
+  `created` (UTC, ISO 8601), `character` (null until P4).
+- `description` (as typed, cleaned), `prompt` (as sent, without LoRA
+  tags), `background` (`magenta` or `green`), `seed`, `steps`, `cfg`,
+  `sampler`.
+- `model`: `id`, `name`, `level`, and `files`: each file's role, name and
+  SHA-256 (the preview decoder left out, since it does not change the
+  image).
+- `loras`: `id`, `name`, `file`, `sha256`, `strength`, `expert` (null for an
+  image model, `low` or `high` for Wan), and `licence` (`id`, `class`).
+- `references`: library ids or template names (empty until P4).
+- `engine`: `name` (`sd-cli`), `version`, `backend`.
+- `licences`: every model and LoRA involved (templates from P4), each with
+  `for` (`model`, `lora`), `id`, `name`, `publisher` and `licence` (`id`,
+  `class`, `summary`, `url`). A sprite's sidecar carries its raw image's
+  list, so the sprite alone says what a game may do with it.
+- `size`: the image's own size: 512x512 for a raw image, the sprite's for a
+  sprite.
+- For a raw image `source`, `finish` and `palette` are null. A sprite has
+  `source` (its raw image's id), `finish` (the recipe, below), `palette`
+  (`source`: `given` or `extracted`; `file`: the palette file's name, or
+  null; `colors`), and the `grid` and `key` found, as `pixelate --json`
+  reports them.
+
+The recipe, as stored and as `refinish` reads it:
+
+```json
+{"key": {"mode": "auto"}, "grid": {"longest": 64}, "method": "kcentroid", "alpha": 0.5,
+ "palette": null, "colors": 32, "dither": "none", "hold": 0.02}
+```
+
+`key.mode` is `auto`, `none` or `colour` (with `colour`); `grid` is `{}`
+(detected), `{"cell": 4.5}`, `{"longest": 64}` or `{"size": [w, h]}`;
+`palette` is null (extracted) or a list of hex colours.
 
 ## 9. CLI
 
@@ -348,7 +408,9 @@ pixgen palette <palette file, colours, or images>... [--colors N] [--output FILE
   atlas (`<folder>-sheet.png` and `.json` beside the folder, or
   `--output`), or one PNG per frame with `--frames`.
 - `--size N` sets the longer side and the other follows the image's shape,
-  so cells stay square; `--size WxH` is taken as given.
+  so cells stay square; `--size WxH` is taken as given; `--size native`
+  keeps the grid found in the image (the default for `pixelate`).
+  `--palette` and `--colors` together are refused.
 - `--preview K` (2 to 32) also writes a copy enlarged K times with nearest
   neighbour, for looking at; the scale stops where a side would pass 8192
   pixels, and the file name says the scale used (`-x8.png`).
@@ -379,13 +441,44 @@ pixgen palette <palette file, colours, or images>... [--colors N] [--output FILE
   without a terminal it refuses (exit 2). Derived files are made after the
   downloads. Ctrl+C pauses (exit 130); the same command resumes.
 
+Built in P3:
+
+```
+pixgen sprite "<description>" [--size N|WxH|native | --cell PX] [--method M] [--alpha SHARE]
+              [--palette FILE|COLOURS | --colors N] [--dither D] [--count N] [--seed N]
+              [--model ID] [--lora ID[:STRENGTH]]... | --lora none] [--background magenta|green]
+              [--engine B] [--json]
+pixgen refinish <id> [the finish and palette options above] [--key auto|none|#rrggbb] [--json]
+```
+
+- `sprite` runs a job (section 3): `--count` images (1 to 8, default 4)
+  from the default image model and its default LoRAs, each filed as a raw
+  image and finished into a sprite of `--size` (default 64; the models draw
+  65 to 170 px at 512x512, `models.md` section 5). It prints each sprite's
+  id and path, and on stderr the estimate when one is known and each image
+  as it is drawn. `--json` gives the model, level, LoRAs, prompt, first
+  seed, the estimate, the licences, and for each image the sprite (id,
+  path, size, grid, key, palette) and its raw image (id, path), or the
+  error that kept it from being finished. A model or LoRA that is not
+  `sellable` is named on stderr with its terms.
+- `refinish` makes a new sprite from a sprite's raw image (or from a raw
+  image), with no model run. A sprite's stored recipe is the starting point
+  and only the options given change it: a new `--palette` replaces the
+  stored one, `--colors` asks for an extracted palette, `--size` replaces
+  `--cell` and the other way round. A raw image starts from `sprite`'s
+  defaults. The sprite it started from stays as it is; `--json` names it as
+  `from`.
+- Exit codes: 2 for bad options, an unknown model, LoRA or library id; 3
+  when files are missing or memory is short, with the figures; 1 when the
+  engine fails, or when any image could not be finished (the others are
+  kept and reported); 130 on Ctrl+C, with nothing added to the library.
+
 Planned:
 
 | Command | Milestone |
 |---|---|
 | `pixgen doctor [--verify] [--engine B]`, `pixgen models [list | pull ID [--level L] [--yes]]` | P2, built |
-| `pixgen sprite "<description>" --size N [--palette P] [--count N]` | P3 |
-| `pixgen refinish <id> [--palette P] [--factor N] ...` | P3 |
+| `pixgen sprite`, `pixgen refinish` | P3, built |
 | `pixgen character new <id> --name NAME`, `pixgen pose`, `pixgen sheet` | P4 |
 | `pixgen animate <id> --motion M --frames N` | P5 |
 | `pixgen export <id> --format sheet|frames|gif`, `pixgen licences <id>` | P7 |
@@ -402,9 +495,9 @@ of its own. Desktop file, icon, translations as in limgen.
 ## 11. Testing
 
 - `bin/test` builds and runs the Qt tests offscreen, then
-  `tests/bench-tools.sh`. `tests/main.cpp` runs both test classes
-  (`PixgenTests` for P1, `EngineTests` for P2); `bin/test <name>` runs one
-  test from whichever class has it.
+  `tests/bench-tools.sh`. `tests/main.cpp` runs every test class
+  (`PixgenTests` for P1, `EngineTests` for P2, `SpriteTests` for P3);
+  `bin/test <name>` runs one test from whichever class has it.
 - Pixel modules: tests on small images drawn in code (a 4x4 checker
   enlarged 8x with noise added, a figure on magenta with a white enclosed
   gap, a two-frame flicker case, a synthetic walk with a known period).
@@ -414,14 +507,22 @@ of its own. Desktop file, icon, translations as in limgen.
   LoRA tags must name files in `--lora-model-dir` and print the engine's
   applied-tensor lines (`FAKE_SD_CLI_MODE=lora-partial` prints 86 of 172),
   and `-M vid_gen` prints the real stage lines (encode tiles with the same
-  total as the steps, on purpose) and writes numbered frames.
+  total as the steps, on purpose) and writes numbered frames. A prompt that
+  asks for a flat magenta or green background gets a made-up sprite of 8 px
+  blocks on that colour, so the finish has something to work on;
+  `FAKE_SD_CLI_MODE=blank` draws a plain image instead, which the finish
+  keys out completely, and `FAKE_SD_CLI_BLANK_IMAGES=1,2` draws only the
+  listed images of a batch (numbered from 0) that way, for a job in which
+  some images can be finished and some cannot.
 - Downloads go to an HTTP server inside the test, through a network manager
   that refuses every other host (from limgen's tests); the commands run as
   child processes with `PIXGEN_DOWNLOAD_BASE` pointing at it.
 - Overrides with `PIXGEN_*` names point every path at temporary folders:
   `PIXGEN_SD_CLI`, `PIXGEN_ENGINE_DIR`, `PIXGEN_MODELS`, `LIMGEN_MODELS`,
   `PIXGEN_CATALOGUE`, `PIXGEN_DOWNLOAD_BASE`, `PIXGEN_NVIDIA_SMI`,
-  `PIXGEN_DRM_ROOT`, `PIXGEN_MEMINFO`, `XDG_CONFIG_HOME`.
+  `PIXGEN_DRM_ROOT`, `PIXGEN_MEMINFO`, `XDG_CONFIG_HOME`, and from P3
+  `XDG_DATA_HOME` (the library), `XDG_STATE_HOME` (timings) and
+  `XDG_CACHE_HOME` (job folders).
 - Real engine runs are manual and recorded in `models.md`.
 
 ## 12. Milestones
@@ -431,7 +532,7 @@ of its own. Desktop file, icon, translations as in limgen.
 | P0 | Spike, no app code. Measure on the reference card: Limbicnation and adirik LoRA strength sweeps in `sd-cli`; the svntax sheet LoRA on klein base and distilled; klein with character and pose references; Wan 2.2 I2V A14B Q3_K_M at 384x384 and 33 frames (time, peak video memory, peak RAM), with and without lightx2v, with the walk LoRA, with start = end; TI2V 5B on the same sprite. Capture `--help`, image, edit and video progress output into `tests/data/`. Write the results and the chosen defaults into `models.md`. |
 | P1 | Done: `pixgen.pro`, `bin/build`, `bin/test`; the pixel modules (`src/pixel/`), Finish; `pixgen pixelate`, `pixgen palette`. Tried on P0's raw images and clips. |
 | P2 | Done: engine layer from limgen, extended (section 3): references, LoRAs, video, the LoRA check, shared and derived files, system memory; `pixgen doctor`, `pixgen models [list|pull]`. Checked against the real engine (`models.md` section 5). |
-| P3 | Prompt, Job, Library; `pixgen sprite`, `pixgen refinish`. |
+| P3 | Done: Prompt, Job, Library, Timings; `pixgen sprite`, `pixgen refinish`. klein 4B at Q4_0 measured against Q8_0 (`models.md` section 5). |
 | P4 | Character, pose templates, sheets; `pixgen character`, `pixgen pose`, `pixgen sheet`. |
 | P5 | Video jobs, cycles; `pixgen animate`. Only if P0 shows the video model runs here. |
 | P6 | The window. |

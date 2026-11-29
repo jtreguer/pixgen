@@ -9,6 +9,7 @@
 
 QObject *makePixgenTests();
 QObject *makeEngineTests();
+QObject *makeSpriteTests();
 
 namespace {
 
@@ -28,7 +29,8 @@ int main(int argc, char *argv[]) {
     for (int i = 1; i < argc; ++i)
         (argv[i][0] == '-' ? options : names) << QString::fromLocal8Bit(argv[i]);
     const std::unique_ptr<QObject> suites[] = {std::unique_ptr<QObject>(makePixgenTests()),
-                                               std::unique_ptr<QObject>(makeEngineTests())};
+                                               std::unique_ptr<QObject>(makeEngineTests()),
+                                               std::unique_ptr<QObject>(makeSpriteTests())};
     int status = 0;
     bool ran = false;
     for (const auto &suite : suites) {

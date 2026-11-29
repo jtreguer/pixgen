@@ -6,7 +6,8 @@ says what it does and why. `technical.md` says how, and `models.md` records
 which models it runs and why they were chosen. The research behind both is
 in `reports/Pixel art sprite generation models.md` and `research_notes/`.
 
-Status: design written (step 0); P0 (the engine spike) done.
+Status: design written (step 0); P0 (the engine spike), P1 (the finish),
+P2 (the engine layer) and P3 (still sprites from the command line) done.
 
 ## 1. Purpose
 
@@ -150,8 +151,8 @@ sheets or frame sequences, with every model and LoRA licence recorded.
 
 As in limgen: a hardware check (GPU, backend, video memory, RAM, disk), the
 default model set proposed with sizes and licences (FLUX.2 klein 4B, its
-encoder, the pixel LoRAs: about 7 GB, or nothing new when limgen already has
-klein), and the animation models offered separately, with the RAM they need
+encoder, the pixel LoRAs: about 6 GB, or only the LoRAs when limgen already
+has klein), and the animation models offered separately, with the RAM they need
 and whether this machine has it.
 
 ### 7.2 A single sprite
@@ -192,7 +193,8 @@ image model remain.
 
 ```
 pixgen sprite "knight with a lantern" --size 32 --palette game.gpl --count 4 --json
-pixgen pixelate raw.png --factor 8 --palette game.gpl --output knight.png
+pixgen pixelate raw.png --cell 8 --palette game.gpl --output knight.png
+pixgen refinish <sprite-id> --size 32 --palette other.gpl --json
 pixgen pose <character> --direction left --json
 pixgen sheet <character> --json
 pixgen animate <sprite-id> --motion walk --frames 6 --json

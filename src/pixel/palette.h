@@ -4,6 +4,7 @@
 
 #include <QList>
 #include <QString>
+#include <QStringList>
 
 // Palettes for sprites (docs/technical.md section 5, steps 3 and 4): reading
 // and writing palette files, extracting a palette from sprites, and mapping
@@ -26,6 +27,7 @@ QList<QRgb> parse(const QString &text, QString *error = nullptr);
 QString toGpl(const QList<QRgb> &colors, const QString &name);
 QString toHex(const QList<QRgb> &colors);
 QString hexName(QRgb color); // "#rrggbb"
+QStringList hexNames(const QList<QRgb> &colors);
 
 // Up to `count` colours that best represent `colors` (each with a weight,
 // usually how many pixels have it), by k-means in OKLab. Every colour

@@ -23,14 +23,11 @@
 
 namespace Cli {
 
-using namespace Support;
+namespace Support {
 
-namespace {
 
 // Writes beside the target and renames into place, so a failure never
 // leaves half a file where the user expects a whole one.
-constexpr int maxPreviewSide = 8192;
-
 bool saveImage(const QImage &image, const QString &path, QString *error) {
     QSaveFile file(path);
     if (!file.open(QIODevice::WriteOnly) || !image.save(&file, "PNG") || !file.commit()) {
@@ -66,6 +63,167 @@ bool makeParent(const QString &path, QString *error) {
     *error = QCoreApplication::translate("Cli", "Cannot create %1").arg(parent);
     return false;
 }
+
+// --palette takes a file (.gpl, .hex, .txt) or colours typed out.
+QList<QRgb> readPalette(const QString &value, QString *error) {
+    // A value that looks like a path is a file; a missing one is reported as
+    // missing rather than as a list of colours that does not parse.
+    static const QRegularExpression fileLike("\\.(gpl|hex|txt)$", QRegularExpression::CaseInsensitiveOption);
+    if (!QFileInfo(value).isFile() && (value.contains('/') || fileLike.match(value).hasMatch())) {
+        *error = tr("No such file: %1").arg(value);
+        return {};
+    }
+    QString text = value;
+    if (QFileInfo(value).isFile()) {
+        QFile file(value);
+        if (!file.open(QIODevice::ReadOnly)) {
+            *error = tr("Cannot read %1: %2").arg(value, file.errorString());
+            return {};
+        }
+        text = QString::fromUtf8(file.readAll());
+    }
+    QString why;
+    const QList<QRgb> colors = Palette::parse(text, &why);
+    if (colors.isEmpty())
+        *error = QFileInfo(value).isFile() ? tr("%1: %2").arg(value, why) : tr("--palette: %1").arg(why);
+    return colors;
+}
+
+QJsonArray hexList(const QList<QRgb> &colors) { return QJsonArray::fromStringList(Palette::hexNames(colors)); }
+
+void addFinishOptions(Command &command, const QString &sizeDefault, bool withKey) {
+    command.parser.addOptions({
+        {"size", tr("Sprite size in pixels: N for the longer side (the other follows the image's shape), WxH, or "
+                    "native for as many pixels as the image's grid has. Default: %1")
+                     .arg(sizeDefault),
+         "size"},
+        {"cell", tr("Size of one sprite pixel in the input, in input pixels (default: detected)"), "pixels"},
+        {"method", tr("How a cell becomes one pixel: kcentroid, dominant, mean or centre (default: kcentroid)"),
+         "method", "kcentroid"},
+        {"alpha", tr("Share of a cell that must be sprite for its pixel to be opaque, 0 to 1 (default: 0.5)"), "share",
+         "0.5"},
+    });
+    if (withKey)
+        command.parser.addOption({"key", tr("Background to remove: auto (the image's own transparency, or the border "
+                                            "colour), none, or a colour such as #ff00ff (default: auto)"),
+                                  "key", "auto"});
+}
+
+QString readFinishOptions(const Command &command, FinishRecipe &recipe, bool onlySet) {
+    // Every option is read when it is set, and its default otherwise,
+    // unless only options set on the command line change the recipe.
+    auto given = [&](const QString &name) { return command.isSet(name) || (!onlySet && !command.value(name).isEmpty()); };
+    if (command.isSet("size") && command.isSet("cell"))
+        return tr("Give --size or --cell, not both.");
+    if (command.isSet("size")) {
+        static const QRegularExpression pattern("^(\\d+)(?:x(\\d+))?$");
+        const QString value = command.value("size");
+        const auto m = pattern.match(value);
+        const int w = m.captured(1).toInt(), h = m.captured(2).isEmpty() ? w : m.captured(2).toInt();
+        if (value != "native" && (!m.hasMatch() || w < 1 || h < 1 || w > 1024 || h > 1024))
+            return tr("--size must be N or WxH, from 1 to 1024, or native: %1").arg(value);
+        recipe.grid.period = 0;
+        recipe.grid.columns = recipe.grid.rows = recipe.grid.longest = 0;
+        // N sets the longer side and the other follows the image's shape, so
+        // cells stay square; WxH is taken as given; native leaves the size
+        // to the grid found in the image.
+        if (value == "native")
+            ;
+        else if (m.captured(2).isEmpty())
+            recipe.grid.longest = w;
+        else {
+            recipe.grid.columns = w;
+            recipe.grid.rows = h;
+        }
+    }
+    if (command.isSet("cell")) {
+        bool ok = false;
+        const double cell = command.value("cell").toDouble(&ok);
+        if (!ok || !std::isfinite(cell) || cell < 1 || cell > 256)
+            return tr("--cell must be a number from 1 to 256: %1").arg(command.value("cell"));
+        recipe.grid.columns = recipe.grid.rows = recipe.grid.longest = 0;
+        recipe.grid.period = cell;
+    }
+    if (command.parser.optionNames().contains("key") && given("key")) {
+        const QString key = command.value("key");
+        if (key == "auto")
+            recipe.key.mode = Key::Options::Mode::Auto;
+        else if (key == "none")
+            recipe.key.mode = Key::Options::Mode::None;
+        else {
+            const QList<QRgb> colors = Palette::parse(key);
+            if (colors.size() != 1)
+                return tr("--key must be auto, none or one colour such as #ff00ff: %1").arg(key);
+            recipe.key.mode = Key::Options::Mode::Colour;
+            recipe.key.colour = colors.first();
+        }
+    }
+    if (given("method") && !methodFromId(command.value("method"), &recipe.method))
+        return tr("--method must be kcentroid, dominant, mean or centre: %1").arg(command.value("method"));
+    if (given("alpha")) {
+        bool ok = false;
+        const double alpha = command.value("alpha").toDouble(&ok);
+        if (!ok || !std::isfinite(alpha) || alpha <= 0 || alpha > 1)
+            return tr("--alpha must be a number above 0 and at most 1: %1").arg(command.value("alpha"));
+        recipe.alphaThreshold = alpha;
+    }
+    return {};
+}
+
+void addPaletteOptions(Command &command) {
+    command.parser.addOptions({
+        {"palette", tr("Palette: a .gpl, .hex or .txt file, or colours such as \"#1a1b26,#ff9e64\" (default: "
+                       "extracted from the sprite)"),
+         "palette"},
+        {"colors", tr("Colours in an extracted palette, 1 to 256 (default: 32)"), "count", "32"},
+        {"dither", tr("Ordered dithering between near colours: none, bayer2 or bayer4 (default: none)"), "dither",
+         "none"},
+    });
+}
+
+QString readPaletteOptions(const Command &command, FinishRecipe &recipe, bool onlySet, QString *paletteFile,
+                           QString *error) {
+    auto given = [&](const QString &name) { return command.isSet(name) || (!onlySet && !command.value(name).isEmpty()); };
+    if (command.isSet("palette") && command.isSet("colors"))
+        return tr("Give --palette or --colors, not both.");
+    if (given("colors")) {
+        bool ok = false;
+        const int colors = command.value("colors").toInt(&ok);
+        if (!ok || colors < 1 || colors > Palette::maxColors)
+            return tr("--colors must be from 1 to 256: %1").arg(command.value("colors"));
+        recipe.colors = colors;
+        // Asking for a number of colours asks for an extracted palette.
+        if (command.isSet("colors"))
+            recipe.palette.clear();
+    }
+    if (given("dither") && !ditherFromId(command.value("dither"), &recipe.map.dither))
+        return tr("--dither must be none, bayer2 or bayer4: %1").arg(command.value("dither"));
+    if (command.isSet("palette")) {
+        // Not a usage error: the value is well formed, the file is not.
+        recipe.palette = readPalette(command.value("palette"), error);
+        if (recipe.palette.isEmpty())
+            return {};
+        if (paletteFile)
+            *paletteFile = QFileInfo(command.value("palette")).isFile() ? command.value("palette") : QString();
+    }
+    return {};
+}
+
+QString describeGrid(const Grid &grid) {
+    if (grid.periodY != grid.period)
+        return tr("cell %1x%2 px").arg(rounded(grid.period)).arg(rounded(grid.periodY));
+    if (!grid.detected)
+        return tr("cell %1 px").arg(rounded(grid.period));
+    return tr("cell %1 px, detected (confidence %2)").arg(rounded(grid.period)).arg(rounded(grid.confidence));
+}
+
+} // namespace Support
+
+using namespace Support;
+
+namespace {
+
+constexpr int maxPreviewSide = 8192;
 
 // Image files named on the command line; a folder stands for the images in
 // it, in name order (frame numbers sort correctly when zero-padded, as
@@ -107,154 +265,6 @@ QList<QImage> loadImages(const QStringList &files, QString *error) {
     return images;
 }
 
-// --palette takes a file (.gpl, .hex, .txt) or colours typed out.
-QList<QRgb> readPalette(const QString &value, QString *error) {
-    // A value that looks like a path is a file; a missing one is reported as
-    // missing rather than as a list of colours that does not parse.
-    static const QRegularExpression fileLike("\\.(gpl|hex|txt)$", QRegularExpression::CaseInsensitiveOption);
-    if (!QFileInfo(value).isFile() && (value.contains('/') || fileLike.match(value).hasMatch())) {
-        *error = tr("No such file: %1").arg(value);
-        return {};
-    }
-    QString text = value;
-    if (QFileInfo(value).isFile()) {
-        QFile file(value);
-        if (!file.open(QIODevice::ReadOnly)) {
-            *error = tr("Cannot read %1: %2").arg(value, file.errorString());
-            return {};
-        }
-        text = QString::fromUtf8(file.readAll());
-    }
-    QString why;
-    const QList<QRgb> colors = Palette::parse(text, &why);
-    if (colors.isEmpty())
-        *error = QFileInfo(value).isFile() ? tr("%1: %2").arg(value, why) : tr("--palette: %1").arg(why);
-    return colors;
-}
-
-QJsonArray hexList(const QList<QRgb> &colors) {
-    QJsonArray out;
-    for (QRgb c : colors)
-        out.append(Palette::hexName(c));
-    return out;
-}
-
-QString methodName(GridFit::Method method) {
-    switch (method) {
-    case GridFit::Method::KCentroid: return "kcentroid";
-    case GridFit::Method::Dominant: return "dominant";
-    case GridFit::Method::Mean: return "mean";
-    case GridFit::Method::Centre: return "centre";
-    }
-    return {};
-}
-
-// The finish options shared by pixelate and palette.
-void addFinishOptions(Command &command) {
-    command.parser.addOptions({
-        {"size", tr("Sprite size in pixels: N for the longer side (the other follows the image's shape), or WxH. "
-                    "Default: as many pixels as the image's grid has"),
-         "size"},
-        {"cell", tr("Size of one sprite pixel in the input, in input pixels (default: detected)"), "pixels"},
-        {"key", tr("Background to remove: auto (the image's own transparency, or the border colour), none, or a "
-                   "colour such as #ff00ff (default: auto)"),
-         "key", "auto"},
-        {"method", tr("How a cell becomes one pixel: kcentroid, dominant, mean or centre (default: kcentroid)"),
-         "method", "kcentroid"},
-        {"alpha", tr("Share of a cell that must be sprite for its pixel to be opaque, 0 to 1 (default: 0.5)"), "share",
-         "0.5"},
-    });
-}
-
-// Reads the finish options into a recipe; returns a usage message or "".
-QString readFinishOptions(const Command &command, FinishRecipe &recipe) {
-    if (command.isSet("size")) {
-        static const QRegularExpression pattern("^(\\d+)(?:x(\\d+))?$");
-        const auto m = pattern.match(command.value("size"));
-        const int w = m.captured(1).toInt(), h = m.captured(2).isEmpty() ? w : m.captured(2).toInt();
-        if (!m.hasMatch() || w < 1 || h < 1 || w > 1024 || h > 1024)
-            return tr("--size must be N or WxH, from 1 to 1024: %1").arg(command.value("size"));
-        // N sets the longer side and the other follows the image's shape, so
-        // cells stay square; WxH is taken as given.
-        if (m.captured(2).isEmpty())
-            recipe.grid.longest = w;
-        else {
-            recipe.grid.columns = w;
-            recipe.grid.rows = h;
-        }
-    }
-    if (command.isSet("cell")) {
-        bool ok = false;
-        const double cell = command.value("cell").toDouble(&ok);
-        if (!ok || !std::isfinite(cell) || cell < 1 || cell > 256)
-            return tr("--cell must be a number from 1 to 256: %1").arg(command.value("cell"));
-        if (command.isSet("size"))
-            return tr("Give --size or --cell, not both.");
-        recipe.grid.period = cell;
-    }
-    const QString key = command.value("key");
-    if (key == "auto")
-        recipe.key.mode = Key::Options::Mode::Auto;
-    else if (key == "none")
-        recipe.key.mode = Key::Options::Mode::None;
-    else {
-        const QList<QRgb> colors = Palette::parse(key);
-        if (colors.size() != 1)
-            return tr("--key must be auto, none or one colour such as #ff00ff: %1").arg(key);
-        recipe.key.mode = Key::Options::Mode::Colour;
-        recipe.key.colour = colors.first();
-    }
-    const QString method = command.value("method");
-    if (method == "kcentroid")
-        recipe.method = GridFit::Method::KCentroid;
-    else if (method == "dominant")
-        recipe.method = GridFit::Method::Dominant;
-    else if (method == "mean")
-        recipe.method = GridFit::Method::Mean;
-    else if (method == "centre" || method == "center")
-        recipe.method = GridFit::Method::Centre;
-    else
-        return tr("--method must be kcentroid, dominant, mean or centre: %1").arg(method);
-    bool ok = false;
-    recipe.alphaThreshold = command.value("alpha").toDouble(&ok);
-    if (!ok || !std::isfinite(recipe.alphaThreshold) || recipe.alphaThreshold <= 0 || recipe.alphaThreshold > 1)
-        return tr("--alpha must be a number above 0 and at most 1: %1").arg(command.value("alpha"));
-    return {};
-}
-
-QJsonObject gridJson(const Grid &grid) {
-    QJsonObject o{{"cell", grid.period == grid.periodY ? QJsonValue(rounded(grid.period))
-                                                       : QJsonValue(QJsonArray{rounded(grid.period), rounded(grid.periodY)})},
-                  {"offset", QJsonArray{rounded(grid.offsetX), rounded(grid.offsetY)}},
-                  {"size", QJsonArray{grid.columns, grid.rows}},
-                  {"detected", grid.detected}};
-    if (grid.detected)
-        o["confidence"] = rounded(grid.confidence);
-    return o;
-}
-
-QJsonObject keyJson(const Key::Result &key) {
-    QJsonObject o{{"removed", rounded(key.backgroundShare)}};
-    if (key.usedAlpha)
-        o["mode"] = "alpha";
-    else if (key.keyed) {
-        o["mode"] = "colour";
-        o["colour"] = Palette::hexName(key.colour);
-        if (key.hueTolerance > 0)
-            o["hueTolerance"] = rounded(key.hueTolerance, 1);
-    } else
-        o["mode"] = "none";
-    return o;
-}
-
-QString describeGrid(const Grid &grid) {
-    if (grid.periodY != grid.period)
-        return tr("cell %1x%2 px").arg(rounded(grid.period)).arg(rounded(grid.periodY));
-    if (!grid.detected)
-        return tr("cell %1 px").arg(rounded(grid.period));
-    return tr("cell %1 px, detected (confidence %2)").arg(rounded(grid.period)).arg(rounded(grid.confidence));
-}
-
 QString defaultOutput(const QStringList &inputs, const QStringList &arguments, bool frames) {
     if (!frames) {
         const QFileInfo info(inputs.first());
@@ -273,14 +283,9 @@ int pixelate(const QStringList &arguments) {
                     tr("Turn an AI image, or the frames of a clip, into true pixel art: remove the background, find "
                        "the pixel grid, keep one colour per pixel, map to a palette."),
                     tr("<image or folder>..."));
-    addFinishOptions(command);
+    addFinishOptions(command, tr("native"), true);
+    addPaletteOptions(command);
     command.parser.addOptions({
-        {"palette", tr("Palette: a .gpl, .hex or .txt file, or colours such as \"#1a1b26,#ff9e64\" (default: "
-                       "extracted from the sprite)"),
-         "palette"},
-        {"colors", tr("Colours in an extracted palette, 1 to 256 (default: 32)"), "count", "32"},
-        {"dither", tr("Ordered dithering between near colours: none, bayer2 or bayer4 (default: none)"), "dither",
-         "none"},
         {"hold", tr("Frames: keep a pixel's colour while the new one is at most this much closer (OKLab), 0 to turn "
                     "off (default: 0.02)"),
          "distance", "0.02"},
@@ -303,19 +308,12 @@ int pixelate(const QStringList &arguments) {
     FinishRecipe recipe;
     if (const QString why = readFinishOptions(command, recipe); !why.isEmpty())
         return command.usage(why);
+    QString error;
+    if (const QString why = readPaletteOptions(command, recipe, false, nullptr, &error); !why.isEmpty())
+        return command.usage(why);
+    if (!error.isEmpty())
+        return fail(error);
     bool ok = false;
-    recipe.colors = command.value("colors").toInt(&ok);
-    if (!ok || recipe.colors < 1 || recipe.colors > Palette::maxColors)
-        return command.usage(tr("--colors must be from 1 to 256: %1").arg(command.value("colors")));
-    const QString dither = command.value("dither");
-    if (dither == "none")
-        recipe.map.dither = Palette::Dither::None;
-    else if (dither == "bayer2")
-        recipe.map.dither = Palette::Dither::Bayer2;
-    else if (dither == "bayer4")
-        recipe.map.dither = Palette::Dither::Bayer4;
-    else
-        return command.usage(tr("--dither must be none, bayer2 or bayer4: %1").arg(dither));
     recipe.hold = command.value("hold").toFloat(&ok);
     if (!ok || !std::isfinite(recipe.hold) || recipe.hold < 0 || recipe.hold > 1)
         return command.usage(tr("--hold must be a number from 0 to 1: %1").arg(command.value("hold")));
@@ -347,12 +345,6 @@ int pixelate(const QStringList &arguments) {
     if (command.isSet("frames") && command.isSet("output"))
         return command.usage(tr("Give --frames or --output, not both."));
 
-    QString error;
-    if (command.isSet("palette")) {
-        recipe.palette = readPalette(command.value("palette"), &error);
-        if (recipe.palette.isEmpty())
-            return fail(error);
-    }
     const QStringList files = expandInputs(command.arguments(), &error);
     if (files.isEmpty())
         return fail(error);
@@ -442,9 +434,9 @@ int pixelate(const QStringList &arguments) {
         QJsonObject result{
             {"inputs", int(files.size())},
             {"size", QJsonArray{size.width(), size.height()}},
-            {"grid", gridJson(done.grid)},
-            {"key", keyJson(done.keys.first())},
-            {"method", methodName(recipe.method)},
+            {"grid", gridToJson(done.grid)},
+            {"key", keyToJson(done.keys.first())},
+            {"method", methodId(recipe.method)},
             {"palette", QJsonObject{{"source", done.paletteExtracted ? "extracted" : "given"},
                                     {"colors", hexList(done.palette)}}},
             {"written", QJsonArray::fromStringList(written)},
@@ -486,7 +478,7 @@ int palette(const QStringList &arguments) {
                     tr("Print a palette, convert it, or extract one from images (finished first, as pixelate "
                        "does, so the palette is the sprite's)."),
                     tr("<palette file, colours or image>..."));
-    addFinishOptions(command);
+    addFinishOptions(command, tr("native"), true);
     command.parser.addOptions({
         {"colors", tr("Colours to extract from images, 1 to 256 (default: 32)"), "count", "32"},
         {"output", tr("Write the palette to a .gpl or .hex file"), "file"},
@@ -558,7 +550,7 @@ int palette(const QStringList &arguments) {
     return Ok;
 }
 
-const QStringList commands = {"pixelate", "palette", "doctor", "models"};
+const QStringList commands = {"sprite", "refinish", "pixelate", "palette", "doctor", "models"};
 
 } // namespace
 
@@ -567,6 +559,8 @@ bool isCommand(const QString &word) { return commands.contains(word); }
 QString summary() {
     return tr("Usage: pixgen <command> [options]\n\n"
               "Commands:\n"
+              "  sprite     Draw sprites from a description\n"
+              "  refinish   Make a new sprite from a library sprite's raw image, finished differently\n"
               "  pixelate   Turn an AI image or a clip's frames into pixel-art sprites\n"
               "  palette    Print, convert or extract a palette\n"
               "  doctor     Check the engine, the GPU, memory and the installed models\n"
@@ -577,6 +571,10 @@ QString summary() {
 int run(const QStringList &arguments) {
     const QString command = arguments.value(1);
 
+    if (command == "sprite")
+        return sprite(arguments);
+    if (command == "refinish")
+        return refinish(arguments);
     if (command == "pixelate")
         return pixelate(arguments);
     if (command == "palette")

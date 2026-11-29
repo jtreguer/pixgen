@@ -24,43 +24,7 @@
 
 namespace Cli {
 
-using namespace Support;
-
-namespace {
-
-constexpr int Interrupted = 130;
-
-// Set by SIGINT or SIGTERM; a timer in the event loop turns it into a
-// cancel, since almost nothing is safe to do inside a signal handler.
-std::atomic<bool> interrupted{false};
-extern "C" void onInterrupt(int) { interrupted = true; }
-
-struct InterruptHandlers {
-    InterruptHandlers() {
-        interrupted = false;
-        std::signal(SIGINT, onInterrupt);
-        std::signal(SIGTERM, onInterrupt);
-    }
-    ~InterruptHandlers() {
-        std::signal(SIGINT, SIG_DFL);
-        std::signal(SIGTERM, SIG_DFL);
-    }
-};
-
-QString sizeText(qint64 bytes) { return QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeSIFormat); }
-
-QString memoryText(const Gpu &gpu) {
-    if (gpu.totalMiB < 0)
-        return tr("%1, memory unknown").arg(gpu.name);
-    return tr("%1, %2 of %3 MiB free").arg(gpu.name).arg(gpu.freeMiB).arg(gpu.totalMiB);
-}
-
-QJsonObject licenceJson(const Licence &licence) {
-    return {{"id", licence.id},
-            {"class", Licence::className(licence.type)},
-            {"summary", licence.summary},
-            {"url", licence.url}};
-}
+namespace Support {
 
 // The engine a command runs: --engine when given, else the one chosen in
 // the settings, else the first installed. PIXGEN_SD_CLI wins over all.
@@ -84,6 +48,20 @@ QString engineProgram(const Command &command, int *status) {
                                    : tr("No %1 engine is installed. Installed: %2.").arg(backend, names.join(", ")),
                    Usage);
     return {};
+}
+
+} // namespace Support
+
+using namespace Support;
+
+namespace {
+
+QString sizeText(qint64 bytes) { return QLocale().formattedDataSize(bytes, 1, QLocale::DataSizeSIFormat); }
+
+QString memoryText(const Gpu &gpu) {
+    if (gpu.totalMiB < 0)
+        return tr("%1, memory unknown").arg(gpu.name);
+    return tr("%1, %2 of %3 MiB free").arg(gpu.name).arg(gpu.freeMiB).arg(gpu.totalMiB);
 }
 
 // Whether a level fits what this machine has free now. Unknown memory
@@ -323,7 +301,7 @@ int modelsList(bool json) {
                             {"publisher", model.publisher},
                             {"kind", CatalogueModel::kindName(model.kind)},
                             {"default", model.isDefault},
-                            {"licence", licenceJson(model.licence)},
+                            {"licence", model.licence.toJson()},
                             {"levels", levels}};
     }
     QJsonArray loraList;
@@ -337,7 +315,7 @@ int modelsList(bool json) {
                                 {"default", lora.isDefault},
                                 {"strength", lora.strength},
                                 {"trigger", lora.trigger},
-                                {"licence", licenceJson(lora.licence)},
+                                {"licence", lora.licence.toJson()},
                                 {"installed", plan.isEmpty()},
                                 {"downloadBytes", double(plan.downloadBytes())},
                                 {"note", lora.note}};

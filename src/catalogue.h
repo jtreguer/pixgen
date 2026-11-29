@@ -5,6 +5,7 @@
 // and files derived from others (docs/technical.md section 3).
 
 #include <QHash>
+#include <QJsonObject>
 #include <QList>
 #include <QMap>
 #include <QSet>
@@ -56,6 +57,8 @@ struct Licence {
     QString url;
 
     static QString className(LicenceClass type); // "sellable", "restricted", "non-commercial"
+    // {"id", "class", "summary", "url"}: as --json output and sidecars give it.
+    QJsonObject toJson() const;
 };
 
 // One quantisation level of a model. files maps an sd-cli role

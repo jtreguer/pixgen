@@ -8,7 +8,9 @@ commit 621d9e4) and extended for pixgen: reference images, LoRA tags and
 
 It answers --version, --help and --list-devices like the pinned release,
 prints progress in sd-cli's format (carriage-return redraws and all), and
-writes solid-colour PNGs of the requested size, a colour per seed. With
+writes solid-colour PNGs of the requested size, a colour per seed; when
+the prompt asks for "a flat solid magenta (or green) background", a made-up
+sprite of 8 px blocks on that colour instead. With
 --init-img and --strength it runs image to image as the pinned release
 does: it announces "target t_enc is N steps" and samples N + 1. With
 -M upscale it writes a PNG four times the size of the input, in one colour,
@@ -35,6 +37,8 @@ FAKE_SD_CLI_MODE makes it misbehave the way the real engine can:
   fail         reports an error (exit 1)
   error-exit0  reports an error but exits 0 (the pinned release does this)
   wrong-size   writes 64x64 images
+  blank        writes solid-colour images even for a sprite prompt, which
+               the finish keys out completely
   hang         stops after the first step (or tile) until it is killed
   hang-ignore-term  the same, and ignores SIGTERM, so only SIGKILL ends it
   no-gpu       lists only a CPU device
@@ -44,6 +48,9 @@ FAKE_SD_CLI_MODE makes it misbehave the way the real engine can:
   crash-before-save  dies of SIGABRT after sampling, before saving
   lora-partial applies only half of each LoRA's tensors, as the pinned
                release did with Limbicnation's original file (P0)
+FAKE_SD_CLI_BLANK_IMAGES is a comma list of image numbers (from 0) in a batch
+that are drawn blank, as with MODE=blank, while the others get their sprite:
+a job in which some images can be finished and some cannot.
 FAKE_SD_CLI_LOG appends each call's arguments, one JSON list per line.
 FAKE_SD_CLI_STEP_SECONDS sets the pause per step (default 0.01).
 """
@@ -71,6 +78,38 @@ def png(path, width, height, rgb):
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
     with open(path, "wb") as out:
         out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", data) + chunk(b"IEND", b""))
+
+
+def sprite_png(path, width, height, key, rgb):
+    """Writes a made-up sprite on a flat key colour: a figure of 8 px blocks
+    in the middle half of the image, a dark outline and two shades checkered
+    inside, so the finish has a grid to find and a background to remove."""
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+    light = bytes(min(255, c + 60) for c in rgb)
+    dark = bytes((20, 20, 28))
+    rows = []
+    for y in range(height):
+        row = bytearray(b"\x00")
+        for x in range(width):
+            inside = width // 4 <= x < 3 * width // 4 and height // 4 <= y < 3 * height // 4
+            edge = inside and (x < width // 4 + 8 or x >= 3 * width // 4 - 8 or y < height // 4 + 8
+                               or y >= 3 * height // 4 - 8)
+            if not inside:
+                row += bytes(key)
+            elif edge:
+                row += dark
+            else:
+                row += bytes(rgb) if (x // 8 + y // 8) % 2 else light
+        rows.append(bytes(row))
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    with open(path, "wb") as out:
+        out.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"".join(rows), 1))
+                  + chunk(b"IEND", b""))
+
+
+KEYS = {"magenta": (255, 0, 255), "green": (0, 255, 0)}
 
 
 def say(text, end="\n"):
@@ -362,10 +401,19 @@ def main(args):
         say(f"[I] latent {image + 1} decoded, taking 0.01s --- image.cpp:755")
     if MODE == "crash-before-save":
         die()
+    background = re.search(r"on a flat solid (\w+) background", option(args, "--prompt", "-p", default=""))
+    key = KEYS.get(background.group(1)) if background else None
+    blank_images = {int(n) for n in os.environ.get("FAKE_SD_CLI_BLANK_IMAGES", "").split(",") if n.strip()}
     for image in range(count):
         path = expand(output, image)
         value = (seed + image) * 2654435761 % 2**24
-        png(path, width, height, (value >> 16, (value >> 8) & 255, value & 255))
+        rgb = (value >> 16, (value >> 8) & 255, value & 255)
+        if key is not None and MODE != "blank" and image not in blank_images:
+            # A sprite's body in a darker shade of the seed's colour, so it
+            # never comes close to the key.
+            sprite_png(path, width, height, key, tuple(40 + c // 3 for c in rgb))
+        else:
+            png(path, width, height, rgb)
         say(f"[I] save result image {image} to '{path}' (success) --- main.cpp:501")
     say(f"[I] {count}/{count} images saved --- main.cpp:534")
     if MODE == "error-exit0":

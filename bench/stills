@@ -3,7 +3,9 @@
 # bench/subjects.tsv, four images each at 512x512 on magenta, seed 42.
 #
 # Usage: bench/stills <name> <model> <prompt-template> [lora:strength] [-- extra sd-cli arguments]
-#   model            klein (distilled, 4 steps, cfg 1) or base (klein base, 20 steps, cfg 4)
+#   model            klein (distilled Q8_0, 4 steps, cfg 1), klein-q4 (distilled Q4_0, the same
+#                    settings), klein-q4q4 (Q4_0 with the Q4_K_M encoder, limgen's level)
+#                    or base (klein base, 20 steps, cfg 4)
 #   prompt-template  with {} where the subject goes
 #   lora:strength    a file name in the LoRA folder without .safetensors; omit for none
 #
@@ -11,25 +13,28 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 source "$root/bench/lib.sh"
-[[ $# -ge 3 ]] || { sed -n '5,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[[ $# -ge 3 ]] || { sed -n '5,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 name=$1 model=$2 template=$3
 shift 3
 lora=
 if [[ $# -gt 0 && $1 != -- ]]; then lora=$1; shift; fi
 [[ ${1:-} == -- ]] && shift
+encoder=$qwen
 case $model in
   klein) files=(--diffusion-model "$klein") settings=(--steps 4 --cfg-scale 1.0) ;;
+  klein-q4q4) files=(--diffusion-model "$klein_q4") settings=(--steps 4 --cfg-scale 1.0) encoder=$qwen_q4 ;;
+  klein-q4) files=(--diffusion-model "$klein_q4") settings=(--steps 4 --cfg-scale 1.0) ;;
   base) files=(--diffusion-model "$klein_base") settings=(--steps 20 --cfg-scale 4.0) ;;
   *) echo "bench/stills: unknown model $model" >&2; exit 2 ;;
 esac
-need "${files[1]}" "$klein_vae" "$qwen"
+need "${files[1]}" "$klein_vae" "$encoder"
 tag=
 [[ -n $lora ]] && tag="<lora:${lora%:*}:${lora##*:}>"
 rows=()
 while IFS=$'\t' read -r id subject; do
   [[ -z $id || $id == \#* ]] && continue
   prompt=${template//\{\}/$subject}
-  "$root/bench/run" "$name-$id" -- "${files[@]}" --vae "$klein_vae" --llm "$qwen" --lora-model-dir "$loras" \
+  "$root/bench/run" "$name-$id" -- "${files[@]}" --vae "$klein_vae" --llm "$encoder" --lora-model-dir "$loras" \
     -p "$prompt$tag" -W 512 -H 512 "${settings[@]}" -s 42 -b 4 -o "@OUT@/img-%d.png" -v "$@" || true
   rows+=("$root/build/bench/$name-$id")
 done <"$root/bench/subjects.tsv"

@@ -82,6 +82,13 @@ QList<QRgb> parse(const QString &text, QString *error) {
 
 QString hexName(QRgb color) { return QStringLiteral("#%1").arg(color & 0xffffffu, 6, 16, QLatin1Char('0')); }
 
+QStringList hexNames(const QList<QRgb> &colors) {
+    QStringList names;
+    for (QRgb c : colors)
+        names << hexName(c);
+    return names;
+}
+
 QString toGpl(const QList<QRgb> &colors, const QString &name) {
     QString out = QStringLiteral("GIMP Palette\nName: %1\nColumns: 8\n#\n").arg(name);
     for (QRgb c : colors)

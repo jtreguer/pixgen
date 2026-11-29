@@ -11,6 +11,16 @@
       "licence": "Apache-2.0",
       "source": "https://huggingface.co/adirik/pixel-art-lora-flux.2-klein-4B"
     },
+    "flux2-klein-4b-q4_0": {
+      "folder": "flux2-klein-4b",
+      "name": "flux-2-klein-4b-Q4_0.gguf",
+      "bytes": 2460378560,
+      "sha256": "d1023499ef3f2f82ff7c50e6778495195c1b6cc34835741778868428111f9ff4",
+      "url": "https://huggingface.co/leejet/FLUX.2-klein-4B-GGUF/resolve/3b1f5a9dc3abb32238b053aeb3d823c30afdacbd/flux-2-klein-4b-Q4_0.gguf",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B",
+      "shared": true
+    },
     "flux2-klein-4b-q8_0": {
       "folder": "flux2-klein-4b",
       "name": "flux-2-klein-4b-Q8_0.gguf",
@@ -78,6 +88,16 @@
         "from": "limbicnation-pixel-art-comfyui",
         "transform": "rename-flux2-lora"
       }
+    },
+    "qwen3-4b-q4_k_m": {
+      "folder": "qwen3-4b",
+      "name": "Qwen3-4B-Q4_K_M.gguf",
+      "bytes": 2497281312,
+      "sha256": "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a",
+      "url": "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/22c9fc8a8c7700b76a1789366280a6a5a1ad1120/Qwen3-4B-Q4_K_M.gguf",
+      "licence": "Apache-2.0",
+      "source": "https://huggingface.co/Qwen/Qwen3-4B",
+      "shared": true
     },
     "qwen3-4b-q8_0": {
       "folder": "qwen3-4b",
@@ -184,6 +204,17 @@
       "cfg": 1.0,
       "sampler": "euler",
       "levels": [
+        {
+          "id": "q4_0",
+          "minFreeMiB": 5000,
+          "minFreeRamMiB": 4000,
+          "files": {
+            "diffusion-model": "flux2-klein-4b-q4_0",
+            "llm": "qwen3-4b-q4_k_m",
+            "vae": "flux2-vae",
+            "tae": "taef2"
+          }
+        },
         {
           "id": "q8_0",
           "minFreeMiB": 5000,

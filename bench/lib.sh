@@ -13,6 +13,7 @@ klein_q4=$limgen_models/flux2-klein-4b/flux-2-klein-4b-Q4_0.gguf
 klein_base=$models/flux2-klein-base-4b/flux-2-klein-base-4b-Q8_0.gguf
 klein_vae=$limgen_models/flux2-klein-4b/flux2-vae.safetensors
 qwen=$limgen_models/qwen3-4b/Qwen3-4B-Q8_0.gguf
+qwen_q4=$limgen_models/qwen3-4b/Qwen3-4B-Q4_K_M.gguf
 
 wan_high=$models/wan22-i2v-a14b/Wan2.2-I2V-A14B-HighNoise-Q3_K_M.gguf
 wan_low=$models/wan22-i2v-a14b/Wan2.2-I2V-A14B-LowNoise-Q3_K_M.gguf
