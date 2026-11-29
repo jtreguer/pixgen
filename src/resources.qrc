@@ -2,5 +2,19 @@
 <RCC version="1.0">
 <qresource prefix="/">
     <file alias="models.json">models.json</file>
+    <file alias="templates/arms-raised.png">templates/arms-raised.png</file>
+    <file alias="templates/back-stand.png">templates/back-stand.png</file>
+    <file alias="templates/back-walk-a.png">templates/back-walk-a.png</file>
+    <file alias="templates/back-walk-b.png">templates/back-walk-b.png</file>
+    <file alias="templates/front-stand.png">templates/front-stand.png</file>
+    <file alias="templates/front-walk-a.png">templates/front-walk-a.png</file>
+    <file alias="templates/front-walk-b.png">templates/front-walk-b.png</file>
+    <file alias="templates/jump-left.png">templates/jump-left.png</file>
+    <file alias="templates/jump-right.png">templates/jump-right.png</file>
+    <file alias="templates/left-stand.png">templates/left-stand.png</file>
+    <file alias="templates/left-walk.png">templates/left-walk.png</file>
+    <file alias="templates/lying.png">templates/lying.png</file>
+    <file alias="templates/right-stand.png">templates/right-stand.png</file>
+    <file alias="templates/right-walk.png">templates/right-walk.png</file>
 </qresource>
 </RCC>

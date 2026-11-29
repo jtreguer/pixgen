@@ -9,7 +9,8 @@ Status: written at step 0, corrected by P0's measurements (sections 4 and
 6). P1 built the finish (section 5) and its two commands; P2 the engine
 layer (sections 3 and 4) and `doctor` and `models` (section 9); P3 the
 prompt, the job and the library (section 3), the sidecars (section 8) and
-`sprite` and `refinish` (section 9).
+`sprite` and `refinish` (section 9); P4 characters, poses and walk sheets
+(sections 3, 4, 8 and 9).
 
 ## 1. Stack
 
@@ -51,12 +52,15 @@ src/engine.h            Engine, its request and its errors                     (
 src/sdcppengine.{h,cpp} Engine over sd-cli                                     (from limgen, extended)
 src/progress.{h,cpp}    sd-cli output to progress events (pure)                (from limgen, extended)
 src/library.{h,cpp}     raw images, sprites, sheets, cycles, characters        (from limgen, reworked)
-src/character.{h,cpp}   a character: reference, palette, description
+src/character.{h,cpp}   a character: reference, palette, description; the store of characters
+src/pose.{h,cpp}        directions, poses, their templates and words, the walk sheet layout, candidate ranking (pure)
+src/sheetjob.{h,cpp}    a walk sheet: one pose job per cell, then the sheet
+src/clicharacter.cpp    character, pose and sheet
 src/job.{h,cpp}         one generation from the checks to the library, shared by window and CLI   (from limgen's Batch, reworked)
 src/config.{h,cpp}  src/timings.{h,cpp}  src/theme.{h,cpp}  src/translator.{h,cpp}   (from limgen)
 src/*.qml               the window
 src/models.json         the catalogue, compiled in
-src/templates/          pose templates drawn for pixgen (CC0)
+src/templates/          pose templates drawn for pixgen by bench/draw-templates (CC0), compiled in
 src/i18n/<code>.json
 tests/main.cpp  tests/pixgen_tests.{pro,cpp} (P1)  tests/engine_tests.cpp (P2)  tests/sprite_tests.cpp (P3)
 tests/bench-tools.sh  tests/data/
@@ -127,10 +131,45 @@ Copied with their tests, then changed where this section says. limgen's
   view ("side view", "facing left") comes with poses (P4). LoRA tags
   (`<lora:NAME:STRENGTH>`, `<lora:|high_noise|NAME:STRENGTH>` for Wan's
   high-noise expert) are added by `SdCppEngine` from the request.
-- **Character.** Reference raw image and sprite, locked palette,
-  description. Every pose, sheet and cycle points to its character.
+- **Character.** Made from a sprite of the library: its raw image is the
+  reference, its palette is locked, and its finish recipe (size, method,
+  alpha, the locked palette) finishes every pose of it. A name, an id (the
+  name in lower case with dashes, or given), the description (the sprite's,
+  or given), the background colour and the LoRAs of the sprite. Stored in
+  `characters/<id>.json`, written once like library entries; an id in use
+  is refused. A sprite whose grid was left to detection (`--size native`)
+  has its size locked too, so every pose comes out the same size. Every
+  pose, sheet and cycle points to its character, and `refinish` keeps a
+  character's palette: it refuses `--palette` and `--colors` for the sprite
+  of a character, and finishes a character's raw image with the
+  character's recipe.
+- **Pose** (pure). The four directions (front, back, left, right) and the
+  poses (stand, walk, walk-b, arms-raised, jump, lying), each with its
+  template and its words: the view ("back view, facing away from the
+  viewer") and the action ("walking away from the viewer, one foot
+  lifted"), as P4 measured them (`models.md` section 5). Arms raised is
+  drawn from the front, a jump from the side; lying has one template for
+  every direction. `walk-b` is the other foot for front and back, and a
+  second stride from the side. The walk sheet's layout. The ranking of
+  candidates: the RMSE over RGB (0 to 1) between each candidate's raw
+  image and the reference, furthest first; a candidate under half its
+  run's median distance, in a run of three or more, is a near-copy. A
+  candidate the library could not take has no distance and comes last.
+- **Templates.** Fourteen stick figures, 512x512, black on white, with a
+  cue for the facing: a face from the front, a filled head from behind, a
+  nose in profile (`src/templates/`, made by `bench/draw-templates`, CC0).
+  A template of the user's own can be given instead; its licence is then
+  unknown to pixgen and the sidecar says so.
+- **Sheet job.** A walk sheet is fourteen pose jobs, one per pose of the
+  layout (section 9), run one after the other; the two side strides of a
+  row come from one job. Each job's candidates are filed as raw images and
+  sprites like any pose, so a cell can be swapped later. The best-ranked
+  candidate that is not a near-copy fills each cell, and the sheet is
+  filed with its atlas.
 - **Job.** Like limgen's `Batch`, for every kind of generation; P3 makes
-  still sprites. Checks, in order: the model is a known image model; each
+  still sprites, P4 poses: the same job with the character's raw image and
+  a template as references, the pose prompt, the character's finish, and
+  the candidates ranked (above). Checks, in order: the model is a known image model; each
   LoRA is known, was checked on that model and is asked for once (the
   model's default LoRAs when none are named, none with `--lora none`); the
   first level whose files are all installed is used (klein 4B: `q4_0`, then
@@ -168,12 +207,22 @@ wrong pictures without any other error (`tests/data/sd-cli-klein-lora-partial.lo
 
 ### Reference edit (poses, directions, sheets from a character)
 
-Adds `-r <character raw image>` and, for a pose, `-r <pose template>`, with
-`--increase-ref-index` so the model can tell them apart ("the character in
-image 1 in the pose of image 2"). The pinned release passes klein's
-references to the DiT as VAE latents (preset `flux2`). P0 checks how many
-references klein tolerates and whether references larger than the output
-help.
+Adds `-r <character raw image>` and `-r <pose template>`, with
+`--increase-ref-index` so the model can tell them apart. The pinned release
+passes klein's references to the DiT as VAE latents (preset `flux2`). The
+prompt, measured in P4:
+
+```
+PXART4. The <description> from image 1, drawn in the pose of the figure in image 2,
+<action>, <view>, full body, same pixel art style, same colours, flat solid magenta background
+```
+
+The action must be in words: without it the model takes the direction from
+the template but not the pose. The whole description, not a short name,
+keeps the character's props. Only image models whose catalogue entry says
+`"references": true` run poses: distilled klein, the one measured; klein
+base with references lost the character in P0. A run of four candidates
+takes about 20 s on the reference card.
 
 ### Video (a clip)
 
@@ -341,7 +390,7 @@ see between flat patches.
 | `~/.local/share/pixgen/models/.download.lock` | held while a pull runs, so two pixgen processes never write the same file |
 | `~/.local/share/limgen/models/<folder>/` | read only: shared files are used from here when present at the right size (`LIMGEN_MODELS` overrides) |
 | `~/.local/share/pixgen/library/<yyyy-mm>/<id>.png` and `.json` | raw images and sprites (P3); sheets and cycle frames later; with sidecars |
-| `~/.local/share/pixgen/characters/<id>.json` | characters |
+| `~/.local/share/pixgen/characters/<id>.json` | characters, written once |
 | `~/.local/share/pixgen/palettes/` | the user's saved palettes (`.gpl`) |
 | `~/.local/state/pixgen/bench.json` | measured timings, for estimates |
 | `~/.cache/pixgen/job-<random>/` | a running job's files; removed after |
@@ -371,6 +420,11 @@ One JSON sidecar per library entry, written once and never changed:
   list, so the sprite alone says what a game may do with it.
 - `size`: the image's own size: 512x512 for a raw image, the sprite's for a
   sprite.
+- For a pose: `character` (its id), `references` (`{"library": <raw image
+  id>}` and `{"template": <name>}`, or `{"file": <name>}` for the user's
+  own), `pose` (`direction`, `pose`, `template`), and in `licences` the
+  template: pixgen's are CC0-1.0, `sellable`; the user's own are `unknown`,
+  `restricted`, with "check that you may use it".
 - For a raw image `source`, `finish` and `palette` are null. A sprite has
   `source` (its raw image's id), `finish` (the recipe, below), `palette`
   (`source`: `given` or `extracted`; `file`: the palette file's name, or
@@ -387,6 +441,18 @@ The recipe, as stored and as `refinish` reads it:
 `key.mode` is `auto`, `none` or `colour` (with `colour`); `grid` is `{}`
 (detected), `{"cell": 4.5}`, `{"longest": 64}` or `{"size": [w, h]}`;
 `palette` is null (extracted) or a list of hex colours.
+
+A sheet's sidecar: `id`, `kind` (`sheet`), `created`, `character` (or
+null), `size` (the sheet's), `frame` (one cell's size), `columns`, `rows`,
+`cells` (each `name` and `sprite` id, row by row), `palette` (the colours
+of the cells, which share the character's), `atlas` (Aseprite's JSON
+layout, frames named after the cells), and `licences`: every model, LoRA
+and template of every cell, once each.
+
+A character's file: `id`, `name`, `description`, `created`, `sprite` and
+`raw` (library ids), `size`, `background`, `palette` (the locked colours),
+`finish` (the recipe, with the palette set to them), and `loras` (`id`,
+`strength`).
 
 ## 9. CLI
 
@@ -473,13 +539,56 @@ pixgen refinish <id> [the finish and palette options above] [--key auto|none|#rr
   engine fails, or when any image could not be finished (the others are
   kept and reported); 130 on Ctrl+C, with nothing added to the library.
 
+Built in P4:
+
+```
+pixgen character new <sprite-id> --name NAME [--id ID] [--description TEXT] [--json]
+pixgen character list [--json]
+pixgen character show <id> [--json]
+pixgen pose <character> [--direction front|back|left|right]
+            [--pose stand|walk|walk-b|arms-raised|jump|lying] [--template FILE]
+            [--count N] [--seed N] [--model ID] [--lora ...] [--engine B] [--json]
+pixgen sheet <character> [--count N] [--seed N] [--model ID] [--lora ...] [--engine B] [--json]
+pixgen sheet <character> --cells ID,ID,... [--json]
+```
+
+- `character new` makes a character from a sprite of the library (section
+  3). The id defaults to the name in lower case with dashes.
+- `pose` draws `--count` candidates (default 4) of the character in a
+  direction (default front) and pose (default stand), finished with the
+  character's recipe, filed as raw images and sprites, and listed best
+  first: furthest from the reference, near-copies marked. A pose that has no
+  template for the direction (arms raised from the side, a jump from the
+  front) is refused with the directions it has. `--template` uses the
+  user's own figure, with the direction and pose words still from
+  `--direction` and `--pose`, so the pair must be one pixgen has words for. The model is the default image model and the
+  LoRAs are the character's, unless `--model` or `--lora` say otherwise.
+- `sheet` draws a 4x4 walk sheet: rows front, left, right, back; in each,
+  walk, stand, walk again (`walk-b` from the front and back, a second
+  stride from the side), then arms raised (front), a jump (left, right) or
+  lying (back). Fourteen runs of `--count` candidates (default 2; at least
+  2 for the side strides), about two and a half minutes on the reference
+  card. It
+  prints the sheet's id and path, and with `--json` the cells, each with
+  the sprite chosen and the other candidates, so a script can build
+  another sheet with `--cells`. Seeds count up from `--seed` across the
+  runs, one per image, so no two images share one. Ctrl+C keeps the poses
+  already filed and makes no sheet; if a run gives no sprite at all, the
+  sheet fails, and `--json` still lists the cells drawn so far.
+- `sheet --cells` builds a sheet from 16 sprites of the character (its
+  poses, and the sprite it was made from), row by row, without the GPU. A sprite of another character or another size is
+  refused (exit 2).
+- Exit codes as for `sprite`: 2 for bad options, an unknown character,
+  model or LoRA, a model without references; 3 when not runnable; 1 when a
+  cell has no sprite (its poses stay in the library); 130 on Ctrl+C.
+
 Planned:
 
 | Command | Milestone |
 |---|---|
 | `pixgen doctor [--verify] [--engine B]`, `pixgen models [list | pull ID [--level L] [--yes]]` | P2, built |
 | `pixgen sprite`, `pixgen refinish` | P3, built |
-| `pixgen character new <id> --name NAME`, `pixgen pose`, `pixgen sheet` | P4 |
+| `pixgen character new|list|show`, `pixgen pose`, `pixgen sheet` | P4, built |
 | `pixgen animate <id> --motion M --frames N` | P5 |
 | `pixgen export <id> --format sheet|frames|gif`, `pixgen licences <id>` | P7 |
 | `pixgen open [screen]` | P6 |
@@ -496,7 +605,7 @@ of its own. Desktop file, icon, translations as in limgen.
 
 - `bin/test` builds and runs the Qt tests offscreen, then
   `tests/bench-tools.sh`. `tests/main.cpp` runs every test class
-  (`PixgenTests` for P1, `EngineTests` for P2, `SpriteTests` for P3);
+  (`PixgenTests` for P1, `EngineTests` for P2, `SpriteTests` for P3, `PoseTests` for P4);
   `bin/test <name>` runs one test from whichever class has it.
 - Pixel modules: tests on small images drawn in code (a 4x4 checker
   enlarged 8x with noise added, a figure on magenta with a white enclosed
@@ -513,7 +622,10 @@ of its own. Desktop file, icon, translations as in limgen.
   `FAKE_SD_CLI_MODE=blank` draws a plain image instead, which the finish
   keys out completely, and `FAKE_SD_CLI_BLANK_IMAGES=1,2` draws only the
   listed images of a batch (numbered from 0) that way, for a job in which
-  some images can be finished and some cannot.
+  some images can be finished and some cannot. `FAKE_SD_CLI_HANG_FROM=N`
+  makes the Nth image call of the log, and every later one, hang as
+  `MODE=hang` does, so a test can interrupt a sheet after some runs; `FAKE_SD_CLI_BLANK_FROM=N`
+  does the same for `MODE=blank`, so a sheet can fail at a later run.
 - Downloads go to an HTTP server inside the test, through a network manager
   that refuses every other host (from limgen's tests); the commands run as
   child processes with `PIXGEN_DOWNLOAD_BASE` pointing at it.
@@ -533,7 +645,7 @@ of its own. Desktop file, icon, translations as in limgen.
 | P1 | Done: `pixgen.pro`, `bin/build`, `bin/test`; the pixel modules (`src/pixel/`), Finish; `pixgen pixelate`, `pixgen palette`. Tried on P0's raw images and clips. |
 | P2 | Done: engine layer from limgen, extended (section 3): references, LoRAs, video, the LoRA check, shared and derived files, system memory; `pixgen doctor`, `pixgen models [list|pull]`. Checked against the real engine (`models.md` section 5). |
 | P3 | Done: Prompt, Job, Library, Timings; `pixgen sprite`, `pixgen refinish`. klein 4B at Q4_0 measured against Q8_0 (`models.md` section 5). |
-| P4 | Character, pose templates, sheets; `pixgen character`, `pixgen pose`, `pixgen sheet`. |
+| P4 | Done: Character, pose templates, sheets; `pixgen character`, `pixgen pose`, `pixgen sheet`. Poses measured (`models.md` section 5). |
 | P5 | Video jobs, cycles; `pixgen animate`. Only if P0 shows the video model runs here. |
 | P6 | The window. |
 | P7 | Export formats, `pixgen licences`, packaging, translations, README, `v0.1.0`. |

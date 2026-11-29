@@ -35,4 +35,15 @@ QString cleanDescription(const QString &description);
 QString sprite(const QString &description, const QStringList &triggers = {},
                Background background = Background::Magenta);
 
+// A pose of a character, whose raw image is reference image 1 and the pose
+// template image 2, in the wording P4 measured (docs/models.md section 5):
+// "<triggers>. The <description> from image 1, drawn in the pose of the
+// figure in image 2, <action>, <view>, full body, same pixel art style,
+// same colours, flat solid magenta background". The action must be in
+// words, or the model draws the direction but not the pose; the whole
+// description keeps the character's props. A leading "a", "an" or "the"
+// of the description is dropped.
+QString pose(const QString &description, const QString &view, const QString &action,
+             const QStringList &triggers = {}, Background background = Background::Magenta);
+
 } // namespace Prompt

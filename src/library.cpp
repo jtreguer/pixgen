@@ -50,7 +50,7 @@ bool writeSidecar(const QString &path, const QJsonObject &metadata) {
 
 } // namespace
 
-const QStringList Library::kinds = {"raw", "sprite"};
+const QStringList Library::kinds = {"raw", "sprite", "sheet"};
 
 Library::Library(const QString &directory) : m_directory(directory) {}
 

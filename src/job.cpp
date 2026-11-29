@@ -2,10 +2,12 @@
 
 #include "job.h"
 
+#include "pose.h"
 #include "timings.h"
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QImageReader>
 #include <QJsonArray>
@@ -69,6 +71,21 @@ Job::Outcome Job::prepare(const SpriteSettings &settings, const EngineProbe &pro
                 ids << model.id;
         return refuse(Outcome::UnknownModel,
                       tr("Unknown image model %1. Image models: %2.").arg(settings.modelId, ids.join(", ")));
+    }
+
+    if (settings.pose && !m_model->references) {
+        QStringList ids;
+        for (const CatalogueModel &model : m_catalogue.models())
+            if (model.kind == CatalogueModel::Kind::Image && model.references)
+                ids << model.id;
+        return refuse(Outcome::UnknownModel, tr("%1 does not draw from reference images, which a pose needs. Models "
+                                                "that do: %2.")
+                                                 .arg(m_model->name, ids.join(", ")));
+    }
+    if (settings.pose) {
+        for (const QString &image : {settings.pose->referenceImage, settings.pose->templateImage})
+            if (QImageReader(image).read().isNull())
+                return refuse(Outcome::UnknownTemplate, tr("Cannot read the image %1.").arg(image));
     }
 
     // The LoRAs: as asked, or the model's defaults. Each must have been
@@ -154,13 +171,16 @@ Job::Outcome Job::prepare(const SpriteSettings &settings, const EngineProbe &pro
     m_seed = settings.seed ? *settings.seed : QRandomGenerator::global()->bounded(1u << 31);
     m_recipe = settings.recipe;
     m_paletteFile = settings.paletteFile;
+    m_pose = settings.pose;
 
     const QString cache = QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/pixgen";
     m_request = EngineRequest{};
     for (auto it = m_level->files.begin(); it != m_level->files.end(); ++it)
         if (!skip.contains(it.key()))
             m_request.files.insert(it.key(), Catalogue::path(*m_catalogue.file(it.value()), m_folders));
-    m_request.prompt = Prompt::sprite(settings.description, triggers, settings.background);
+    m_request.prompt = settings.pose ? Prompt::pose(settings.description, settings.pose->view, settings.pose->action,
+                                                    triggers, settings.background)
+                                     : Prompt::sprite(settings.description, triggers, settings.background);
     m_request.width = m_model->width;
     m_request.height = m_model->height;
     m_request.steps = m_model->steps;
@@ -175,6 +195,12 @@ Job::Outcome Job::prepare(const SpriteSettings &settings, const EngineProbe &pro
                                    strength};
     m_request.outputDirectory =
         QString("%1/job-%2").arg(cache).arg(QRandomGenerator::global()->generate(), 8, 16, QChar('0'));
+    if (settings.pose) {
+        // The engine reads files, and a built-in template is a resource, so
+        // the template is written into the job's folder at start().
+        m_request.references = {settings.pose->referenceImage, m_request.outputDirectory + "/template.png"};
+        m_request.increaseRefIndex = true;
+    }
 
     // What every sidecar of the job shares (docs/technical.md section 8).
     QJsonArray files;
@@ -196,14 +222,33 @@ Job::Outcome Job::prepare(const SpriteSettings &settings, const EngineProbe &pro
         licences << QJsonObject{{"for", "lora"}, {"id", lora->id}, {"name", lora->name},
                                 {"publisher", lora->publisher}, {"licence", lora->licence.toJson()}};
     }
+    if (settings.pose) {
+        const PoseSettings &pose = *settings.pose;
+        const QJsonObject licence =
+            pose.ownTemplate
+                ? QJsonObject{{"id", "unknown"},
+                              {"class", Licence::className(LicenceClass::Restricted)},
+                              {"summary", tr("A template you supplied; check that you may use it.")},
+                              {"url", ""}}
+                : QJsonObject{{"id", "CC0-1.0"},
+                              {"class", Licence::className(LicenceClass::Sellable)},
+                              {"summary", tr("No rights reserved: drawn for pixgen and given to the public domain.")},
+                              {"url", "https://creativecommons.org/publicdomain/zero/1.0/"}};
+        licences << QJsonObject{{"for", "template"}, {"id", pose.templateName}, {"name", pose.templateName},
+                                {"publisher", pose.ownTemplate ? QJsonValue() : QJsonValue("pixgen")},
+                                {"licence", licence}};
+    }
     m_record = QJsonObject{
-        {"character", QJsonValue()},
+        {"character", settings.pose ? QJsonValue(settings.pose->character) : QJsonValue()},
         {"description", Prompt::cleanDescription(settings.description)},
         {"prompt", m_request.prompt},
         {"background", Prompt::backgroundId(settings.background)},
         {"model", QJsonObject{{"id", m_model->id}, {"name", m_model->name}, {"level", m_level->id}, {"files", files}}},
         {"loras", loras},
-        {"references", QJsonArray()},
+        {"references", settings.pose ? QJsonArray{QJsonObject{{"library", settings.pose->referenceId}},
+                                                   QJsonObject{{settings.pose->ownTemplate ? "file" : "template",
+                                                                settings.pose->templateName}}}
+                                     : QJsonArray()},
         {"steps", m_request.steps},
         {"cfg", m_request.cfg},
         {"sampler", m_request.sampler},
@@ -214,11 +259,18 @@ Job::Outcome Job::prepare(const SpriteSettings &settings, const EngineProbe &pro
         {"finish", QJsonValue()},
         {"palette", QJsonValue()},
     };
+    if (settings.pose)
+        m_record.insert("pose", QJsonObject{{"direction", settings.pose->direction},
+                                            {"pose", settings.pose->pose},
+                                            {"template", settings.pose->templateName}});
     return Outcome::Ok;
 }
 
 QString Job::timingKey() const {
-    return m_model && m_level ? Timings::key(m_model->id, m_level->id, m_backend) : QString();
+    // References cost about a second an image each (P0), so poses are timed
+    // apart from plain sprites.
+    const QString level = m_level ? m_level->id + (m_request.references.isEmpty() ? "" : "+references") : QString();
+    return m_model && m_level ? Timings::key(m_model->id, level, m_backend) : QString();
 }
 
 double Job::estimate() const {
@@ -234,6 +286,23 @@ void Job::start() {
     m_stepSeconds.clear();
     m_lastSampledMs = -1;
     m_clock.start();
+    if (m_pose) {
+        // Saved again as a PNG, which the engine reads whatever the user's
+        // file was, and which leaves a resource's read-only mode behind.
+        const QString target = m_request.references.value(1);
+        const QImage figure(m_pose->templateImage);
+        if (!QDir().mkpath(m_request.outputDirectory) || figure.isNull() || !figure.save(target, "PNG")) {
+            // Reported from the event loop, as an engine failure would be.
+            QTimer::singleShot(0, this, [this] {
+                if (!m_running)
+                    return;
+                cleanUp();
+                m_running = false;
+                emit failed(Outcome::Failed, tr("Cannot copy the template %1 for the engine.").arg(m_pose->templateName));
+            });
+            return;
+        }
+    }
     m_engine->start(m_request);
 }
 
@@ -273,6 +342,25 @@ void Job::engineFinished(const QStringList &images) {
         result.sprite = finished.sprite;
         result.error = finished.error;
         results << result;
+    }
+    if (m_pose) {
+        // Best first: furthest from the reference, so near-copies come last
+        // (docs/models.md section 5, P4).
+        const QImage reference(m_pose->referenceImage);
+        QList<double> distances;
+        for (SpriteResult &result : results) {
+            // A raw image the library could not take has no distance: it is
+            // left out of the median and ranked last.
+            result.distance = result.raw.isValid() ? Pose::distance(reference, QImage(result.raw.image)) : -1;
+            distances << result.distance;
+        }
+        const QList<bool> copies = Pose::nearCopies(distances);
+        QList<SpriteResult> ordered;
+        for (int i : Pose::ranked(distances)) {
+            results[i].nearCopy = copies[i];
+            ordered << results[i];
+        }
+        results = ordered;
     }
     cleanUp();
     m_running = false;

@@ -8,8 +8,8 @@ what was measured.
 
 Status: P0 (the engine spike) done on 27 November 2026. Section 5 holds its
 results, the decisions they led to, the catalogue P2 built from them, P2's
-check against the real engine, and P3's comparison of klein at Q4_0 and
-Q8_0.
+check against the real engine, P3's comparison of klein at Q4_0 and
+Q8_0, and P4's poses from templates.
 
 ## 1. Requirements
 
@@ -381,6 +381,71 @@ other programs. `q8_0` stays as the second level. klein base keeps Q8_0
 only; its Q4 files were not measured. `pixgen sprite` on the reference
 machine: 9.7 s for four 512x512 images with the weights in the page
 cache, 38 s for the first run after loading them from disk.
+
+#### Poses and directions from templates (P4)
+
+Measured 29 November 2026 with `bench/poses`: a character's raw image and a
+pose template as two references (`--increase-ref-index`), four candidates
+at 512x512, seed 42, distilled klein at Q4_0 with adirik's LoRA at 1.0, the
+Vulkan engine. Two made-up characters: P0's knight (adirik, Q8_0) and a
+wizard drawn by `pixgen sprite` ("a young wizard in a purple robe holding a
+wooden staff"). Two template sets: stick figures drawn by
+`bench/draw-templates`, with a cue for the facing (a face from the front, a
+filled head from behind, a nose in profile), and cells cut from a sheet the
+svntax LoRA drew in P0. A run of four takes 18 to 24 s (13.5 to 18.7 s of
+sampling, about 4.2 s an image) with about 6.3 GB of video memory at the
+peak.
+
+The prompt: `PXART4. The <character> from image 1, drawn in the pose of the
+figure in image 2, <action>, <view>, full body, same pixel art style, same
+colours, flat solid magenta background`. Candidates in the pose asked for,
+out of four:
+
+| Pose | Action words | Knight, stick | Knight, sheet cell | Wizard, stick | Wizard, sheet cell |
+|---|---|---|---|---|---|
+| back, standing | none | 2 | 3 | 4 | 4 |
+| side right, stride | none | 3, standing | 4, standing | 2, standing | 2, standing |
+| side left, stride | none | 4, standing | 4, standing | 3, standing | 3, standing |
+| side right, stride | walking, mid-stride with the legs wide apart | 3 | 3 | 4 | 4 |
+| side right, passing | walking, the legs passing each other | 3, as strides | 3, as strides | 4, as strides | 4, as strides |
+| front, one foot lifted | walking towards the viewer, one foot lifted | 4 | 4 | 4 | 4 |
+| back, one foot lifted | walking away from the viewer, one foot lifted | 3 | 3 | 4 | 4 |
+
+With the wizard's whole description instead of "wizard", and the stick
+figures: stride 4 of 4, back walk 4 of 4, standing in profile 3 of 4 (the
+knight too), arms raised above the head 4 of 4, a jump 4 of 4, lying on the
+floor 4 of 4, for both characters.
+
+Findings:
+
+- **The action must be in words.** Without them the template's direction is
+  followed but its pose is not: every side view stands. P0's stride worked
+  because its prompt said "the walking pose".
+- **The stick figures do as well as the sheet cells**, so pixgen ships its
+  own (CC0, `src/templates/`), and no model output is needed to make them.
+- **The model draws a stride for any side walk pose.** The passing pose is
+  not followed, so a three-frame side walk is stride, standing, stride, as
+  most RPG sheets have it.
+- **The whole description keeps props.** With "wizard" alone the staff went
+  from every pose; with the description it stayed in every one.
+- **Near-copies** of the reference (front-facing, in the reference's pose)
+  were about one in four without action words and rare with them. The
+  distance between a candidate's raw image and the reference (RMSE over
+  RGB, 0 to 1) is 0.035 to 0.073 for a clear copy and 0.11 to 0.24 for a
+  side or back view, but a back view of a symmetric figure can be as close
+  as a weak copy (0.08 to 0.12), so no fixed threshold separates them.
+  Within one run a clear copy stands out: under half the run's median
+  distance. pixgen ranks candidates furthest from the reference first and
+  marks those clear copies.
+- Diagonal directions were not tried; stick figures for them would need a
+  three-quarter view.
+- **A whole walk sheet** by `pixgen sheet` (fourteen runs of two
+  candidates, seed 42) for the wizard: 2 min 29 s. All sixteen cells show
+  the pose and direction asked for, with the staff, hat and palette kept;
+  no candidate was marked a near-copy. Frames of one row are drawn apart,
+  so they do not line up exactly (the figure's height and the staff's place
+  shift by a few pixels), which a game can live with for a three-frame walk
+  but which a Wan walk (P5) may do better.
 
 #### Not measured yet
 

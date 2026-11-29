@@ -7,7 +7,8 @@ which models it runs and why they were chosen. The research behind both is
 in `reports/Pixel art sprite generation models.md` and `research_notes/`.
 
 Status: design written (step 0); P0 (the engine spike), P1 (the finish),
-P2 (the engine layer) and P3 (still sprites from the command line) done.
+P2 (the engine layer), P3 (still sprites) and P4 (characters, poses and
+walk sheets, from the command line) done.
 
 ## 1. Purpose
 
@@ -123,9 +124,10 @@ sheets or frame sequences, with every model and LoRA licence recorded.
   from the border inwards, so enclosed gaps and white clothing survive.
 - **Character.** A named reference sprite and its raw image, a palette, and
   a description. New sprites of the character use the reference image.
-- **Pose template.** An image showing the pose or direction wanted, drawn
-  for pixgen or released CC0, given to the model beside the character
-  reference.
+- **Pose template.** An image showing the pose or direction wanted, given
+  to the model beside the character reference: pixgen's are stick figures
+  drawn for it (CC0), with a face, a filled head or a nose to show which way
+  they face; the user may give their own.
 - **Sheet.** Several sprites of one character in a grid. The walk sheet is
   4x4: three walk frames in each of four directions plus jump, arms raised
   and lying poses.
@@ -169,10 +171,14 @@ and whether this machine has it.
 
 1. Keeping a sprite with C makes it a character: its palette is locked and
    its raw image becomes the reference.
-2. From a character: new directions (front, back, left, right, and the four
-   diagonals) and poses from the built-in pose templates or one the user
-   supplies; a 4x4 walk sheet (humanoids); and, when this machine can run
-   the video model, an animation.
+2. From a character: new directions (front, back, left, right) and poses
+   (standing, walking, arms raised, jumping, lying) from the built-in pose
+   templates or one the user supplies, four candidates at a time with
+   near-copies of the reference ranked last; a 4x4 walk sheet (humanoids),
+   about two and a half minutes, whose cells can be swapped for other
+   candidates;
+   and, when this machine can run the video model, an animation. The four
+   diagonals need three-quarter templates and wait for a later milestone.
 
 ### 7.4 An animation
 
@@ -287,3 +293,7 @@ Still open:
 - Front and back walks, and quadrupeds, with Wan (P5).
 - Machines with less RAM: a Wan clip needs about 18 GB available, so a
   16 GB machine cannot animate locally.
+- Diagonal directions: templates for a three-quarter view, and whether klein
+  follows them.
+- A walk sheet drawn frame by frame keeps the character but not its frames
+  in step: whether a Wan walk (P5) makes better side rows.

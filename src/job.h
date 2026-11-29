@@ -25,6 +25,21 @@ struct LoraChoice {
     std::optional<double> strength;
 };
 
+// A pose of a character (P4): its raw image and a template as the two
+// references, and the words for the pose.
+struct PoseSettings {
+    QString character;      // its id, for the sidecar
+    QString referenceId;    // the character's raw image in the library
+    QString referenceImage; // its file
+    // A built-in template by name, or the user's own file: then
+    // `templateName` is the file's name and `ownTemplate` is set.
+    QString templateName;
+    QString templateImage; // a file or a resource path
+    bool ownTemplate = false;
+    QString direction, pose; // as Pose::spec names them
+    QString view, action;    // the words
+};
+
 struct SpriteSettings {
     QString modelId; // empty: the catalogue's default image model
     QString description;
@@ -40,6 +55,8 @@ struct SpriteSettings {
     // The file a given palette was read from, for the sidecar; empty for
     // colours typed out or an extracted palette.
     QString paletteFile;
+    // Set for a pose of a character; then `description` is the character's.
+    std::optional<PoseSettings> pose;
 };
 
 // One image of a job: its raw image, always filed, and the sprite made from
@@ -50,13 +67,17 @@ struct SpriteResult {
     LibraryEntry sprite;
     quint32 seed = 0;
     QString error;
+    // For a pose: how far the raw image is from the reference (Pose::distance)
+    // and whether it is a near-copy of it. -1 and false otherwise.
+    double distance = -1;
+    bool nearCopy = false;
 };
 
 class Job : public QObject {
     Q_OBJECT
 
 public:
-    enum class Outcome { Ok, UnknownModel, UnknownLora, NotRunnable, Failed, Cancelled };
+    enum class Outcome { Ok, UnknownModel, UnknownLora, UnknownTemplate, NotRunnable, Failed, Cancelled };
     Q_ENUM(Outcome)
 
     // The sprite size when none is asked for. The models draw 65 to 170
@@ -74,6 +95,8 @@ public:
     // free video memory, and the machine enough available RAM. Then builds
     // the engine request and the sidecar. Returns Ok, or the outcome with
     // *message saying what is wrong and what to do.
+    // A pose also needs a model that draws from references, and readable
+    // reference and template images (else UnknownTemplate).
     Outcome prepare(const SpriteSettings &settings, const EngineProbe &probe, QString *message);
     void start();
     void cancel();
@@ -122,6 +145,7 @@ private:
     QList<std::pair<const CatalogueLora *, double>> m_loras;
     FinishRecipe m_recipe;
     QString m_paletteFile;
+    std::optional<PoseSettings> m_pose;
     EngineRequest m_request;
     QJsonObject m_record;
     quint32 m_seed = 0;

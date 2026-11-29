@@ -190,6 +190,7 @@
       "publisher": "Black Forest Labs",
       "kind": "image",
       "default": true,
+      "references": true,
       "licence": {
         "id": "Apache-2.0",
         "class": "sellable",

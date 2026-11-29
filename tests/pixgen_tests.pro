@@ -23,6 +23,10 @@ HEADERS += \
     ../src/progress.h \
     ../src/sdcppengine.h \
     ../src/cli.h \
+    ../src/clijob.h \
+    ../src/character.h \
+    ../src/pose.h \
+    ../src/sheetjob.h \
     ../src/job.h \
     ../src/library.h \
     ../src/prompt.h \
@@ -43,10 +47,15 @@ SOURCES += \
     pixgen_tests.cpp \
     engine_tests.cpp \
     sprite_tests.cpp \
+    pose_tests.cpp \
     ../src/cli.cpp \
     ../src/catalogue.cpp \
     ../src/climodels.cpp \
     ../src/clisprite.cpp \
+    ../src/clicharacter.cpp \
+    ../src/character.cpp \
+    ../src/pose.cpp \
+    ../src/sheetjob.cpp \
     ../src/job.cpp \
     ../src/library.cpp \
     ../src/prompt.cpp \

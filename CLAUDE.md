@@ -25,7 +25,10 @@ P2, the engine layer (references, LoRAs, video, shared and derived model
 files) with `pixgen doctor` and `pixgen models`, is done. P3, still sprites
 end to end (`src/prompt.cpp`, `src/job.cpp`, `src/library.cpp`) with
 `pixgen sprite` and `pixgen refinish`, is done; klein 4B now runs at Q4_0
-first (`docs/models.md` section 5). P4 is next.
+first (`docs/models.md` section 5). P4, characters, poses from stick-figure
+templates and walk sheets (`src/character.cpp`, `src/pose.cpp`,
+`src/sheetjob.cpp`, `src/templates/`) with `pixgen character`, `pixgen
+pose` and `pixgen sheet`, is done. P5 is next.
 
 | # | Deliverable |
 |---|---|
@@ -98,6 +101,11 @@ build/pixgen doctor [--json]                     # engine, GPU, memory, installe
 build/pixgen models [list | pull ID --yes]       # models and LoRAs with their licences
 build/pixgen sprite "<description>" [--size N] [--palette P] [--count N] [--json]   # raw images and sprites into the library
 build/pixgen refinish <id> [--size N] [--palette P] [--json]   # a new sprite from a library raw image, no GPU
+build/pixgen character new <sprite-id> --name NAME   # lock a sprite's look and palette as a character
+build/pixgen pose <character> --direction back --pose walk [--json]   # four candidates, best first
+build/pixgen sheet <character> [--json]          # 4x4 walk sheet, about 2.5 minutes; --cells to choose by hand
+bench/poses <name> <reference> <template> <subject> <view> [action]   # one pose run of four, as a strip
+bench/draw-templates src/templates               # redraw the CC0 pose templates
 ```
 
 The library is `~/.local/share/pixgen/library/` (`XDG_DATA_HOME`); point

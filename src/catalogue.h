@@ -76,6 +76,9 @@ struct CatalogueModel {
     QString id, name, publisher;
     Kind kind = Kind::Image;
     bool isDefault = false; // the default of its kind
+    // An image model that draws from reference images (poses of a
+    // character); only those measured with references say so.
+    bool references = false;
     Licence licence;
     int width = 0, height = 0; // the size it draws best
     int steps = 0;

@@ -40,4 +40,21 @@ QString sprite(const QString &description, const QStringList &triggers, Backgrou
     return body + ", game asset, full body, centered, on a flat solid " + backgroundId(background) + " background";
 }
 
+QString pose(const QString &description, const QString &view, const QString &action, const QStringList &triggers,
+             Background background) {
+    QStringList words;
+    for (const QString &trigger : triggers)
+        if (!trigger.trimmed().isEmpty())
+            words << cleanDescription(trigger);
+    // "The a knight" reads wrong: the description's own article goes.
+    static const QRegularExpression article("^(a|an|the)\\s+", QRegularExpression::CaseInsensitiveOption);
+    const QString subject = cleanDescription(description).remove(article);
+    QString text = "The " + subject + " from image 1, drawn in the pose of the figure in image 2";
+    for (const QString &part : {action, view})
+        if (!part.trimmed().isEmpty())
+            text += ", " + part.trimmed();
+    text += ", full body, same pixel art style, same colours, flat solid " + backgroundId(background) + " background";
+    return words.isEmpty() ? text : words.join(", ") + ". " + text;
+}
+
 } // namespace Prompt

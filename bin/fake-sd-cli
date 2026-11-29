@@ -52,6 +52,13 @@ FAKE_SD_CLI_BLANK_IMAGES is a comma list of image numbers (from 0) in a batch
 that are drawn blank, as with MODE=blank, while the others get their sprite:
 a job in which some images can be finished and some cannot.
 FAKE_SD_CLI_LOG appends each call's arguments, one JSON list per line.
+FAKE_SD_CLI_HANG_FROM=N (with FAKE_SD_CLI_LOG) makes the Nth image call and
+every later one behave as MODE=hang; the calls before it run normally. Calls
+are counted as the log's lines that have a --prompt, this one included. It
+lets a test interrupt a job after some of its runs are done.
+FAKE_SD_CLI_BLANK_FROM=N is the same for MODE=blank: from the Nth image call
+on, images are plain colours the finish keys out, so a sheet can fail at a
+later run.
 FAKE_SD_CLI_STEP_SECONDS sets the pause per step (default 0.01).
 """
 import json
@@ -300,6 +307,7 @@ def video(args):
 
 
 def main(args):
+    global MODE
     log = os.environ.get("FAKE_SD_CLI_LOG")
     if log:
         with open(log, "a") as out:
@@ -321,6 +329,19 @@ def main(args):
 
     if option(args, "-M", "--mode") == "upscale":
         return upscale(args)
+
+    hang_from = os.environ.get("FAKE_SD_CLI_HANG_FROM")
+    if hang_from and log and os.path.isfile(log):
+        with open(log) as seen:
+            calls = sum(1 for line in seen if "--prompt" in line)
+        if calls >= int(hang_from):
+            MODE = "hang"
+    blank_from = os.environ.get("FAKE_SD_CLI_BLANK_FROM")
+    if blank_from and log and os.path.isfile(log):
+        with open(log) as seen:
+            calls = sum(1 for line in seen if "--prompt" in line)
+        if calls >= int(blank_from):
+            MODE = "blank"
 
     for role in ("--model", "--diffusion-model", "--high-noise-diffusion-model", "--llm", "--t5xxl", "--vae", "--tae"):
         path = option(args, role)
@@ -401,7 +422,7 @@ def main(args):
         say(f"[I] latent {image + 1} decoded, taking 0.01s --- image.cpp:755")
     if MODE == "crash-before-save":
         die()
-    background = re.search(r"on a flat solid (\w+) background", option(args, "--prompt", "-p", default=""))
+    background = re.search(r"flat solid (\w+) background", option(args, "--prompt", "-p", default=""))
     key = KEYS.get(background.group(1)) if background else None
     blank_images = {int(n) for n in os.environ.get("FAKE_SD_CLI_BLANK_IMAGES", "").split(",") if n.strip()}
     for image in range(count):

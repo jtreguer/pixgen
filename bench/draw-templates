@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+# Draws pixgen's pose templates: stick figures on white, 512x512, black
+# strokes (docs/models.md section 5, P4). Drawn for pixgen and released
+# under CC0, like everything this script makes. pixgen compiles in the ones
+# in src/templates/, made by: bench/draw-templates src/templates
+#
+# A plain stick figure looks the same from the front and the back, so each
+# figure carries a cue for which way it faces: an open head with eyes and a
+# mouth from the front, a filled head from behind, a nose and one eye in
+# profile.
+#
+# Usage: bench/draw-templates <folder>
+set -euo pipefail
+[[ $# -eq 1 ]] || { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+out=$1
+mkdir -p "$out"
+
+stroke=(-fill none -stroke black -strokewidth 14)
+
+# figure <file> <head: front|back|right> <draw primitives...>
+# The head sits at (256,120), radius 40; the neck starts at y 160.
+figure() {
+  local file=$1 head=$2
+  shift 2
+  local face=()
+  case $head in
+    front) face=(-draw "circle 256,120 256,80" -fill black -stroke none
+                 -draw "circle 240,112 240,105" -draw "circle 272,112 272,105"
+                 -fill none -stroke black -strokewidth 8 -draw "line 244,138 268,138") ;;
+    back) face=(-fill black -draw "circle 256,120 256,80" -fill none) ;;
+    right) face=(-draw "circle 256,120 256,80" -fill black -stroke none
+                 -draw "circle 276,110 276,103" -draw "polygon 294,118 316,130 294,136" -fill none) ;;
+  esac
+  magick -size 512x512 xc:white "${stroke[@]}" "$@" "${face[@]}" "$out/$file"
+}
+
+body=(-draw "line 256,160 256,300")
+
+# Front and back: standing, and the two walk contacts (one knee bent, its
+# foot lifted), arms swinging opposite to the legs.
+legs_stand=(-draw "polyline 256,300 226,380 220,450" -draw "polyline 256,300 286,380 292,450"
+            -draw "line 206,452 224,452" -draw "line 288,452 306,452")
+arms_down=(-draw "polyline 256,185 214,250 204,300" -draw "polyline 256,185 298,250 308,300")
+legs_lift_left=(-draw "polyline 256,300 222,370 230,420" -draw "line 216,424 234,424"
+                -draw "polyline 256,300 286,380 292,450" -draw "line 288,452 306,452")
+legs_lift_right=(-draw "polyline 256,300 226,380 220,450" -draw "line 206,452 224,452"
+                 -draw "polyline 256,300 290,370 282,420" -draw "line 278,424 296,424")
+arms_swing_left=(-draw "polyline 256,185 220,245 222,290" -draw "polyline 256,185 296,250 314,292")
+arms_swing_right=(-draw "polyline 256,185 216,250 198,292" -draw "polyline 256,185 292,245 290,290")
+for view in front back; do
+  figure "$view-stand.png" $view "${body[@]}" "${arms_down[@]}" "${legs_stand[@]}"
+  figure "$view-walk-a.png" $view "${body[@]}" "${arms_swing_left[@]}" "${legs_lift_right[@]}"
+  figure "$view-walk-b.png" $view "${body[@]}" "${arms_swing_right[@]}" "${legs_lift_left[@]}"
+done
+
+# Facing right: standing, and the stride (P0's stride-right). The model
+# draws a stride for a passing pose too (P4), so there is none. Facing left
+# is the mirror image.
+side_stand=(-draw "polyline 256,300 250,380 252,450" -draw "polyline 256,300 266,380 264,450"
+            -draw "line 250,452 276,452" -draw "line 262,452 288,452"
+            -draw "polyline 256,185 276,245 280,292")
+side_stride=(-draw "polyline 256,300 202,370 176,440" -draw "line 158,440 178,440"
+             -draw "polyline 256,300 306,372 350,436" -draw "line 346,434 368,442"
+             -draw "polyline 256,185 206,245 214,296" -draw "polyline 256,185 310,240 340,278")
+figure right-stand.png right "${body[@]}" "${side_stand[@]}"
+figure right-walk.png right "${body[@]}" "${side_stride[@]}"
+
+# The extra poses of a walk sheet: arms raised (front), a jump (facing
+# right), lying down.
+figure arms-raised.png front "${body[@]}" "${legs_stand[@]}" \
+  -draw "polyline 256,185 210,130 196,70" -draw "polyline 256,185 302,130 316,70"
+figure jump-right.png right -draw "line 256,150 256,280" \
+  -draw "polyline 256,280 220,320 240,370" -draw "polyline 256,280 300,330 330,340" \
+  -draw "polyline 256,175 210,140 190,100" -draw "polyline 256,175 304,145 330,110"
+magick -size 512x512 xc:white "${stroke[@]}" \
+  -draw "line 150,360 330,360" -draw "polyline 330,360 400,350 450,362" -draw "polyline 330,360 400,372 450,380" \
+  -draw "polyline 180,360 230,320 280,330" -draw "polyline 180,360 220,390 280,392" \
+  -draw "circle 110,350 110,310" "$out/lying.png"
+
+# Facing left: the mirror of every right-facing figure.
+for f in "$out"/right-*.png "$out"/jump-right.png; do
+  magick "$f" -flop "${f/right/left}"
+done
+ls "$out"

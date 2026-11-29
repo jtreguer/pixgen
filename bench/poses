@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# P4 pose runs: a character's raw image and a pose template as two
+# references, four candidates at 512x512, seed 42, on distilled klein at
+# Q4_0 with adirik's LoRA, as pixgen runs it. Then a strip: the reference,
+# the template and the four candidates.
+#
+# Usage: bench/poses <name> <reference.png> <template.png> <subject> <view> [action]
+#   subject  how the prompt names the character, such as "knight"
+#   view     the direction words, such as "back view, facing away"
+#   action   what the pose is, such as "walking, mid-stride" (default: none)
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+source "$root/bench/lib.sh"
+[[ $# -eq 5 || $# -eq 6 ]] || { sed -n '6,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+name=$1 reference=$2 template=$3 subject=$4 view=$5 action=${6:-}
+need "$klein_q4" "$klein_vae" "$qwen_q4" "$reference" "$template"
+pose="pose of the figure in image 2"
+[[ -n $action ]] && pose="pose of the figure in image 2, $action"
+prompt="PXART4. The $subject from image 1, drawn in the $pose, $view, full body, same pixel art style, same colours, flat solid magenta background<lora:adirik-pxart4:1.0>"
+"$root/bench/run" "$name" -- --diffusion-model "$klein_q4" --vae "$klein_vae" --llm "$qwen_q4" \
+  --lora-model-dir "$loras" -W 512 -H 512 --steps 4 --cfg-scale 1.0 -s 42 -b 4 -v \
+  -r "$reference" -r "$template" --increase-ref-index -p "$prompt" -o "@OUT@/img-%d.png" || true
+magick "$reference" "$template" "$root"/build/bench/"$name"/img-{0,1,2,3}.png -resize 256x256 +append \
+  "$root/build/bench/$name.png"
+echo "strip: build/bench/$name.png"

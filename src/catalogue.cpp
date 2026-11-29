@@ -125,6 +125,7 @@ Catalogue Catalogue::load(const QByteArray &json, QString *error) {
         const QString kind = o.value("kind").toString("image");
         model.kind = kind == "video" ? CatalogueModel::Kind::Video : CatalogueModel::Kind::Image;
         model.isDefault = o.value("default").toBool();
+        model.references = o.value("references").toBool();
         const QJsonArray native = o.value("native").toArray();
         model.width = native.at(0).toInt();
         model.height = native.at(1).toInt();

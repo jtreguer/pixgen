@@ -27,6 +27,10 @@ int models(const QStringList &arguments);
 // The commands in clisprite.cpp.
 int sprite(const QStringList &arguments);
 int refinish(const QStringList &arguments);
+// The commands in clicharacter.cpp.
+int character(const QStringList &arguments);
+int pose(const QStringList &arguments);
+int sheet(const QStringList &arguments);
 
 namespace Support {
 

@@ -24,9 +24,9 @@ struct LibraryEntry {
 // overwritten, and nothing here changes an entry once it is written.
 class Library {
 public:
-    // The kinds of entry: "raw" (what the model drew, unchanged) and
-    // "sprite" (a raw image finished). Sheets, clips and cycles come with
-    // P4 and P5.
+    // The kinds of entry: "raw" (what the model drew, unchanged), "sprite"
+    // (a raw image finished) and "sheet" (sprites in a grid). Clips and
+    // cycles come with P5.
     static const QStringList kinds;
 
     explicit Library(const QString &directory = defaultDirectory());
